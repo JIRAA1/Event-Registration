@@ -1,7 +1,9 @@
+import {capacityRpc} from './capacity-rpc';
 import {supabase} from './supabase';
 
+export type AdmissionInfo = {capacity:number|null;registered_count:number;allow_overflow:boolean;full:boolean;open:boolean;message:string};
 export type SignupInfo = {
-  event: {title:string;location:string;open:boolean;closed:boolean} | null;
+  event: {title:string;location:string;open:boolean;closed:boolean;admission?:AdmissionInfo} | null;
   catalog:Record<string,string[]> | null;
   contact:string;
 };
@@ -11,11 +13,11 @@ export type ApplicationProfile = {
   student_id:string;full_name:string;faculty:string;major:string;class_group:string;study_year:string;birth_date:string;phone:string;
 };
 export type Receipt = {id:string;status:'PENDING'|'CORRECT'|'APPROVED'|'CANCELLED';student_id:string;note:string;issued:boolean;claimed:boolean;password:string|null;profile:ApplicationProfile|null};
-export type QueueState = {open:boolean;contact:string;station:string|null;queue:{id:string;student_id:string;profile:ApplicationProfile;kiosk:boolean;status:string}[]};
+export type QueueState = {open:boolean;admission?:AdmissionInfo;contact:string;station:string|null;queue:{id:string;student_id:string;profile:ApplicationProfile;kiosk:boolean;status:string}[]};
 
 export async function signupRpc<T>(name:string,params:Record<string,unknown>):Promise<T> {
   if (!supabase) throw new Error('หน้านี้ต้องเชื่อมต่อฐานข้อมูล Event Pass');
-  const {data,error}=await supabase.rpc(name,params);
+  const {data,error}=await capacityRpc(name,params);
   if (error) throw new Error(error.code==='PGRST202'?'ฐานข้อมูลยังไม่พร้อม กรุณาติดตั้ง migration ให้ครบถึง 031':error.message);
   return data as T;
 }

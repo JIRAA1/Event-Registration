@@ -110,7 +110,7 @@ export const RegistrationAdmin=memo(function RegistrationAdmin({eventId,token,re
     {!data && <p role="status">กำลังโหลดข้อมูล…</p>}
     {data && <>
       {mode==='queue' && <>
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-slate-50 p-3"><b>{data.open?'เปิดรับสมัครออนไลน์':'ปิดรับสมัครออนไลน์'}</b>
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-slate-50 p-3"><b>{data.admission?.message || (data.open?'เปิดรับสมัครออนไลน์':'ปิดรับสมัครออนไลน์')}</b>
         <button disabled={busy} className="action-secondary" onClick={()=>void run(async()=>{setData(await admin(data.open?'CLOSE':'OPEN'));})}>{data.open?'ปิดรับออนไลน์':'เปิดรับออนไลน์'}</button>
         <a className="action-secondary" href={url} target="_blank" rel="noreferrer">ดูหน้าสมัคร</a>
         <button className="action-secondary" onClick={()=>void run(async()=>{await navigator.clipboard.writeText(url);setNotice('คัดลอกลิงก์แล้ว');})}>คัดลอกลิงก์สมัคร</button></div>

@@ -7,6 +7,8 @@ import { LocationAccess, useLocationAccess } from './location-access';
 import { useSecureScan } from './scan-confirmation';
 import { AttendanceSecuritySettings } from './attendance-security-settings';
 import { StudentQr } from './student-qr';
+import { EventPolicySettings } from './event-policy-settings';
+import { capacityRpc } from '@/lib/capacity-rpc';
 import { PasscodeRound } from './passcode-round';
 import { LatestPasscode } from './latest-passcode';
 import { RegistrationAdmin, LoginHelp } from './register/registration-admin';
@@ -31,7 +33,7 @@ type Role = 'STUDENT' | 'STAFF' | 'ADMIN';
 type Status = 'REGISTERED' | 'ATTENDING' | 'COMPLETED';
 type User = { id: string; student_id: string; full_name: string; faculty: string; major: string; class_group: string; enrollment_year: number; study_year: number; birth_date?: string; phone?: string; role: Role };
 type Event = { id: string; title: string; location: string; activity_hours: number; status: 'ACTIVE' | 'UPCOMING' | 'CLOSED'; redirect_url_year1: string; scan_mode: 'CHECKIN' | 'CHECKOUT'; banner_url?: string; };
-type Registration = { event_id: string; user_id: string; status: Status; passcode_forfeited?: boolean; checkout_closed?: boolean; passcode?: string; checkin_at?: string; checkout_at?: string; checked_in_by?: string; checked_out_by?: string; checkin_staff_name?: string; checkout_staff_name?: string; is_walkin?: boolean; checkin_station?: boolean };
+type Registration = { event_id: string; user_id: string; status: Status; passcode_forfeited?: boolean; checkout_closed?: boolean; passcode_eligible?: boolean; passcode?: string; checkin_at?: string; checkout_at?: string; checked_in_by?: string; checked_out_by?: string; checkin_staff_name?: string; checkout_staff_name?: string; is_walkin?: boolean; checkin_station?: boolean };
 type EventDashboardRow = { event_id: string; title: string; status: Event['status']; registered_count: number; checked_in_count: number; checked_out_count: number; online_students: number; online_staff: number };
 type Passcode = { event_id: string; code: string; is_reserve: boolean; assigned_to?: string };
 type Store = { users: User[]; events: Event[]; regs: Registration[]; codes: Passcode[]; applications?: { id: string; event_id: string; title: string; online: boolean; status: string; note: string }[] };
@@ -269,7 +271,7 @@ function EventPass() {
     };
     const startFallback = () => { if (!disposed && !pollTimer) pollTimer = setInterval(refresh, 10000); };
     const stopFallback = () => { if (pollTimer) { clearInterval(pollTimer); pollTimer = undefined; } };
-    const receiveUpdate = (message: { event_id?: string; user_id?: string; status?: Status; passcode_forfeited?: boolean; checkin_at?: string | null; checkout_at?: string | null; passcode?: string | null; operation?: string }) => {
+    const receiveUpdate = (message: { event_id?: string; user_id?: string; status?: Status; passcode_eligible?: boolean; passcode_forfeited?: boolean; checkin_at?: string | null; checkout_at?: string | null; passcode?: string | null; operation?: string }) => {
       if (message.user_id !== user.id || !message.event_id) return;
       revision++;
       if (refreshing) refreshAgain = true;
@@ -282,7 +284,7 @@ function EventPass() {
       const known = storeRef.current.regs.some(reg => reg.event_id === message.event_id && reg.user_id === user.id);
       if (!known) { void refresh(); return; }
       if (message.status) {
-        setStore(old => ({ ...old, regs: old.regs.map(reg => reg.event_id === message.event_id && reg.user_id === user.id ? { ...reg, status: message.status!, passcode_forfeited: message.passcode_forfeited ?? reg.passcode_forfeited, checkin_at: message.checkin_at === undefined ? reg.checkin_at : message.checkin_at ?? undefined, checkout_at: message.checkout_at === undefined ? reg.checkout_at : message.checkout_at ?? undefined, passcode: message.passcode === undefined ? reg.passcode : message.passcode ?? undefined } : reg) }));
+        setStore(old => ({ ...old, regs: old.regs.map(reg => reg.event_id === message.event_id && reg.user_id === user.id ? { ...reg, status: message.status!, passcode_eligible: message.passcode_eligible ?? reg.passcode_eligible, passcode_forfeited: message.passcode_forfeited ?? reg.passcode_forfeited, checkin_at: message.checkin_at === undefined ? reg.checkin_at : message.checkin_at ?? undefined, checkout_at: message.checkout_at === undefined ? reg.checkout_at : message.checkout_at ?? undefined, passcode: message.passcode === undefined ? reg.passcode : message.passcode ?? undefined } : reg) }));
         if (message.passcode_forfeited) { setToast('ไม่สแกนออก · ไม่ได้รับ Passcode'); return; }
         observed.set(message.event_id, message.status);
         openAfterScan(storeRef.current.events.find(event => event.id === message.event_id), message.status);
@@ -407,7 +409,7 @@ function EventPass() {
     if (!academicCatalog.some(item => item.name === faculty && item.majors.some(program => program.name === major))) { setToast('กรุณาเลือกคณะและสาขาจากรายการ'); return; }
     const existing = store.users.find(u => u.student_id === studentId); if (existing && store.regs.some(r => r.event_id === activeEvent && r.user_id === existing.id)) { setToast('นักศึกษามีรายชื่อในกิจกรรมนี้แล้ว'); return; }
     if (isSupabaseConfigured && supabase && user && /^[0-9a-f-]{36}$/i.test(activeEvent)) {
-      if (!sessionToken) { setToast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบสตาฟอีกครั้ง'); return; } const { data, error } = await supabase.rpc('register_walkin_student', { p_event_id: activeEvent, p_session_token: sessionToken, p_student_id: studentId, p_full_name: fullName, p_faculty: faculty, p_major: major, p_class_group: classGroup, p_enrollment_year: year, p_birth_date: birthDate, p_phone: phone, p_study_year: studyYear });
+      if (!sessionToken) { setToast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบสตาฟอีกครั้ง'); return; } const { data, error } = await capacityRpc('register_walkin_student', { p_event_id: activeEvent, p_session_token: sessionToken, p_student_id: studentId, p_full_name: fullName, p_faculty: faculty, p_major: major, p_class_group: classGroup, p_enrollment_year: year, p_birth_date: birthDate, p_phone: phone, p_study_year: studyYear });
       if (error || !data?.success) { setToast(data?.message || error?.message || 'เพิ่มรายชื่อไม่สำเร็จ'); return; }
       if (sessionToken) await refreshWorkspace();
       setModal(null); setToast(data.passcode_assigned ? `เพิ่มรายชื่อแล้ว · Passcode ${data.passcode_preview}` : 'เพิ่มรายชื่อแล้ว · ใช้ QR Check-in'); return;
@@ -620,7 +622,7 @@ function EventPass() {
         }
         return;
       }
-      const { data, error } = await supabase.rpc('admin_import_event_students', { p_admin_token: sessionToken, p_event_id: selectedEvent, p_students: students });
+      const { data, error } = await capacityRpc('admin_import_event_students', { p_admin_token: sessionToken, p_event_id: selectedEvent, p_students: students });
       if (error || !data?.success) {
         const message = error
           ? [error.code, error.message, error.details, error.hint].filter(Boolean).join(' · ')
@@ -654,7 +656,7 @@ function EventPass() {
   async function enrollRosterToEvent() {
     if (!isSupabaseConfigured || !supabase || user?.role !== 'ADMIN' || !selectedEvent) return;
     if (!sessionToken) { setToast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบแอดมินใหม่'); return; }
-    const { data, error } = await supabase.rpc('admin_enroll_roster_to_event', { p_admin_token: sessionToken, p_event_id: selectedEvent });
+    const { data, error } = await capacityRpc('admin_enroll_roster_to_event', { p_admin_token: sessionToken, p_event_id: selectedEvent });
     if (error || !data?.success) {
       setToast(data?.message || error?.message || 'ผูกรายชื่อเข้ากิจกรรมไม่สำเร็จ');
       return;
@@ -834,7 +836,7 @@ function EventPass() {
       {!user ? <Landing loginError={loginError} enterAs={() => void withLoading('กำลังตรวจสอบบัญชีผู้ใช้…', enterAs)} saving={saving || Boolean(loadingMessage)} /> : view === 'scanner' && user.role !== 'STUDENT' ? <ScannerView user={user} event={currentEvent} events={store.events} activeEvent={activeEvent} setActiveEvent={setActiveEvent} scannerOn={scannerOn} scannerLocked={scannerLocked} toggleScannerLock={() => setScannerLocked(value => !value)} startScanner={() => void withLoading('กำลังเปิดกล้อง…', startScanner)} stopScanner={() => void withLoading('กำลังปิดกล้อง…', stopScanner)} deviceMode={deviceMode} scanMode={setScanMode} scanInput={scanInput} setScanInput={setScanInput} scanPayload={async (raw: string) => { await withLoading('กำลังตรวจสอบ QR…', () => scanPayload(raw)); }} scanMessage={scanMessage} flash={flash} attendance={attendance} registered={registered} reserveLeft={reserveLeft} openWalkin={() => setModal('walkin')} /> : view === 'admin' && user.role === 'ADMIN' ? <AdminView isImportingRef={isImportingRef} deleteBatch={(kind, values) => withLoading('กำลังลบรายการ…', () => deleteBatch(kind, values))} sessionToken={sessionToken} store={store} academicCatalog={academicCatalog} manageAcademicCatalog={(...args) => withLoading('กำลังบันทึกคณะและสาขา…', () => manageAcademicCatalog(...args))} selectedEvent={selected} selectedEventId={selectedEvent} setSelectedEvent={setSelectedEvent} openCreate={() => setModal('event')} openCodes={() => setModal('codes')} openStaff={() => setModal('staff')} editUser={(target: User) => { setEditingUser(target); setEditingFaculty(target.faculty); setEditingMajor(target.major); setModal('editUser') }} deleteUser={(target: User) => void withLoading('กำลังลบบัญชีผู้ใช้…', () => deleteManagedUser(target))} deleteActivity={() => void withLoading('กำลังลบกิจกรรม…', deleteActivity)} deleteRegistration={(id: string) => void withLoading('กำลังนำรายชื่อออก…', () => deleteRegistration(id))} importError={importError} csvFile={csvFile} setCsvFile={setCsvFile} importCsv={roster => void withLoading('กำลังนำเข้ารายชื่อ…', () => importCsv(roster))} enrollRosterToEvent={() => withLoading('กำลังผูกรายชื่อเข้ากิจกรรม…', enrollRosterToEvent)} refreshWorkspace={refreshWorkspace} loadEventDashboard={loadEventDashboard} updateEvent={(patch: Partial<Event>) => withLoading('กำลังบันทึกการเปลี่ยนแปลง…', () => updateSelectedEvent(patch))} /> : view === 'studentStats' && user.role === 'STUDENT' ? <StudentStatsView user={user} events={store.events.filter(e => studentRegs.some(r => r.event_id === e.id))} regs={studentRegs} /> : view === 'event' && user.role === 'STUDENT' ? <EventDetail session={sessionToken} event={store.events.find(e => e.id === activeEvent) || currentEvent} user={user} registration={studentRegs.find(r => r.event_id === activeEvent)} back={() => setView('home')} /> : <StudentHome session={sessionToken} refresh={refreshWorkspace} user={user} events={store.events.filter(e => studentRegs.some(r => r.event_id === e.id))} regs={studentRegs} select={(id: string) => { setActiveEvent(id); setView('event') }} store={store} />}
     </div>
     {user && <div className="mx-auto mt-10 flex max-w-[1440px] items-center justify-between border-t border-slate-200/70 px-2 py-4 text-sm text-slate-500"><span>© 2026 ARU Student Organization · ระบบลงทะเบียนกิจกรรม</span><span className="hidden items-center gap-1 sm:flex"><ShieldCheck size={12} />ข้อมูลกิจกรรมอัปเดตแบบเรียลไทม์</span></div>}
-    {modal === 'walkin' && <Modal submitLabel="บันทึกรายชื่อหน้างาน" title="ลงทะเบียนหน้างาน" subtitle="เพิ่มนักศึกษาและผูกสิทธิ์กิจกรรม" close={() => setModal(null)}><form id="staff-admin-form" onSubmit={e => void withLoading('กำลังบันทึกรายชื่อ…', () => addWalkin(e))} className="space-y-4"><div className="grid gap-3 sm:grid-cols-2"><Field label="รหัสนักศึกษา" name="student_id" required placeholder="เช่น 69123456" /><label className="text-sm">คำนำหน้า<select name="prefix" required defaultValue="" className="mt-1 block h-11 w-full rounded-xl border px-3"><option value="">เลือกคำนำหน้า</option><option>นาย</option><option>นางสาว</option></select></label><Field label="ชื่อ–นามสกุล" name="full_name" required placeholder="ชื่อ นามสกุล" /><label className="block text-sm font-semibold text-slate-600">คณะ<select name="faculty" value={walkinFaculty} required onChange={e => { setWalkinFaculty(e.target.value); setWalkinMajor('') }} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800"><option value="">เลือกคณะ</option>{academicCatalog.map(faculty => <option key={faculty.id} value={faculty.name}>{faculty.name}</option>)}</select></label><label className="block text-sm font-semibold text-slate-600">สาขาวิชา<select name="major" value={walkinMajor} required disabled={!walkinFaculty} onChange={e => setWalkinMajor(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800 disabled:opacity-50"><option value="">เลือกสาขา</option>{(academicCatalog.find(faculty => faculty.name === walkinFaculty)?.majors || []).map(major => <option key={major.id} value={major.name}>{major.name}</option>)}</select></label><label className="block text-sm font-semibold text-slate-600">ชั้นปีที่กำลังศึกษา<select name="study_year" value={walkinStudyYear} onChange={e => setWalkinStudyYear(Number(e.target.value))} required className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800">{Array.from({ length: 8 }, (_, i) => i + 1).map(year => <option key={year} value={year}>ปี {year}</option>)}</select></label><label className="text-sm">หมู่เรียน<select name="class_group" required defaultValue="" className="mt-1 block h-11 w-full rounded-xl border px-3"><option value="">เลือกหมู่เรียน</option>{[1, 2, 3, 4].map(n => <option key={n}>{n}</option>)}</select></label><BirthDateField /><Field label="เบอร์โทรศัพท์" name="phone" placeholder="08X-XXX-XXXX" /></div><div className={cx('flex items-center justify-between rounded-2xl px-4 py-3 text-xs', reserveLeft ? 'bg-amber-50 text-amber-900' : 'bg-rose-50 text-rose-700')}><span className="flex items-center gap-2"><Ticket size={15} />Passcode สำรองคงเหลือ</span><b>{reserveLeft} รหัส</b></div><p className="text-center text-sm leading-5 text-slate-500">นักศึกษาชั้นปี 2 ขึ้นไปจะได้รับ Passcode หลังเช็กเอาต์ · ปี 1 ใช้ QR Check-in/Check-out</p></form></Modal>}
+    {modal === 'walkin' && <Modal submitLabel="บันทึกรายชื่อหน้างาน" title="ลงทะเบียนหน้างาน" subtitle="เพิ่มนักศึกษาและผูกสิทธิ์กิจกรรม" close={() => setModal(null)}><form id="staff-admin-form" onSubmit={e => void withLoading('กำลังบันทึกรายชื่อ…', () => addWalkin(e))} className="space-y-4"><div className="grid gap-3 sm:grid-cols-2"><Field label="รหัสนักศึกษา" name="student_id" required placeholder="เช่น 69123456" /><label className="text-sm">คำนำหน้า<select name="prefix" required defaultValue="" className="mt-1 block h-11 w-full rounded-xl border px-3"><option value="">เลือกคำนำหน้า</option><option>นาย</option><option>นางสาว</option></select></label><Field label="ชื่อ–นามสกุล" name="full_name" required placeholder="ชื่อ นามสกุล" /><label className="block text-sm font-semibold text-slate-600">คณะ<select name="faculty" value={walkinFaculty} required onChange={e => { setWalkinFaculty(e.target.value); setWalkinMajor('') }} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800"><option value="">เลือกคณะ</option>{academicCatalog.map(faculty => <option key={faculty.id} value={faculty.name}>{faculty.name}</option>)}</select></label><label className="block text-sm font-semibold text-slate-600">สาขาวิชา<select name="major" value={walkinMajor} required disabled={!walkinFaculty} onChange={e => setWalkinMajor(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800 disabled:opacity-50"><option value="">เลือกสาขา</option>{(academicCatalog.find(faculty => faculty.name === walkinFaculty)?.majors || []).map(major => <option key={major.id} value={major.name}>{major.name}</option>)}</select></label><label className="block text-sm font-semibold text-slate-600">ชั้นปีที่กำลังศึกษา<select name="study_year" value={walkinStudyYear} onChange={e => setWalkinStudyYear(Number(e.target.value))} required className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800">{Array.from({ length: 8 }, (_, i) => i + 1).map(year => <option key={year} value={year}>ปี {year}</option>)}</select></label><label className="text-sm">หมู่เรียน<select name="class_group" required defaultValue="" className="mt-1 block h-11 w-full rounded-xl border px-3"><option value="">เลือกหมู่เรียน</option>{[1, 2, 3, 4].map(n => <option key={n}>{n}</option>)}</select></label><BirthDateField /><Field label="เบอร์โทรศัพท์" name="phone" placeholder="08X-XXX-XXXX" /></div><div className={cx('flex items-center justify-between rounded-2xl px-4 py-3 text-xs', reserveLeft ? 'bg-amber-50 text-amber-900' : 'bg-rose-50 text-rose-700')}><span className="flex items-center gap-2"><Ticket size={15} />Passcode สำรองคงเหลือ</span><b>{reserveLeft} รหัส</b></div><p className="text-center text-sm leading-5 text-slate-500">ผู้มีสิทธิ์ตามการตั้งค่ากิจกรรมจะได้รับ Passcode หลังสแกนออก</p></form></Modal>}
     {modal === 'event' && <Modal submitLabel="สร้างกิจกรรม" title="สร้างกิจกรรมใหม่" subtitle="ตั้งค่ากิจกรรมสำหรับการลงทะเบียน" close={() => setModal(null)}><form id="staff-admin-form" onSubmit={e => void withLoading('กำลังสร้างกิจกรรม…', () => createEvent(e))} className="space-y-3"><Field label="ชื่อกิจกรรม" name="title" required placeholder="เช่น ปฐมนิเทศนักศึกษาใหม่" /><Field label="สถานที่จัดกิจกรรม" name="location" required placeholder="หอประชุมมหาวิทยาลัย" /><Field label="URL สำหรับนักศึกษาปี 1 หลังเช็กอิน" name="redirect" type="url" placeholder="https://..." /><Field label="URL ภาพแบนเนอร์กิจกรรม" name="banner_url" type="url" placeholder="https://..." /><p className="-mt-1 text-sm leading-4 text-slate-500">วางลิงก์รูปภาพโดยตรง ระบบจะแสดงภาพจาง ๆ เป็นพื้นหลังของกิจกรรม</p><Field label="ชั่วโมงกิจกรรม" name="hours" type="number" min="1" defaultValue="4" /></form></Modal>}
     {modal === 'codes' && <Modal submitLabel="เพิ่มรหัสสำรอง" title="เติม Passcode สำรอง" subtitle={`เพิ่มรหัสสำรองสำหรับ ${selected.title}`} close={() => setModal(null)}><form id="staff-admin-form" onSubmit={e => void withLoading('กำลังเพิ่ม Passcode…', () => addCodes(e))} className="space-y-3"><p className="text-sm">รองรับ 500 รหัสขึ้นไป ระบบเพิ่มทีละ 50 รหัส แล้วจับคู่ผู้เข้างานจริงทีละ 25 คน</p>{passcodeError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{passcodeError}</p>}<label className="block text-xs font-semibold text-slate-700">รายการ Passcode <textarea name="codes" required rows={6} placeholder={'ARU-R-3001\nARU-R-3002\nARU-R-3003'} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-amber-400" /></label><p className="text-sm text-slate-500">ใส่หนึ่งรหัสต่อบรรทัด ระบบจะข้ามรหัสที่ซ้ำโดยอัตโนมัติ</p></form></Modal>}
     {modal === 'staff' && <Modal submitLabel="สร้างบัญชีเจ้าหน้าที่" title="เพิ่มบัญชีเจ้าหน้าที่" subtitle="สร้างบัญชีสตาฟหรือแอดมินสำหรับเข้าระบบ" close={() => setModal(null)}><form id="staff-admin-form" onSubmit={e => void withLoading('กำลังสร้างบัญชี…', () => createStaffAccount(e))} className="space-y-3"><Field label="ชื่อผู้ใช้ / รหัสเจ้าหน้าที่" name="username" required placeholder="เช่น staff-aru-01" /><Field label="ชื่อ–นามสกุล" name="full_name" required placeholder="ชื่อผู้ใช้งาน" /><label className="block text-sm font-semibold text-slate-600">ประเภทบัญชี<select name="role" className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800"><option value="STAFF">สตาฟ</option><option value="ADMIN">แอดมิน</option></select></label><Field label="รหัสผ่าน (อย่างน้อย 8 ตัวอักษร)" name="password" type="password" minLength={8} required placeholder="ตั้งรหัสผ่านเริ่มต้น" /><div className="grid gap-3 sm:grid-cols-2"><Field label="หน่วยงาน / คณะ" name="faculty" placeholder="องค์การนักศึกษา" /><Field label="ฝ่าย / ตำแหน่ง" name="major" placeholder="ฝ่ายกิจกรรม" /></div><p className="rounded-xl bg-amber-50 px-3 py-2 text-sm leading-5 text-amber-900">ตั้งรหัสผ่านเริ่มต้นให้เจ้าหน้าที่ และแจ้งให้เปลี่ยนรหัสผ่านหลังเข้าสู่ระบบครั้งแรก</p></form></Modal>}
@@ -1103,8 +1105,8 @@ function StudentPassCard({ user, events, regs }: { user: User; events: Event[]; 
 
 function StudentHome({ user, events, regs, select, store, session, refresh }: { session: string; refresh: () => Promise<void>; user: User; events: Event[]; regs: Registration[]; select: (id: string) => void; store: Store }) {
   // Include closed events; select the latest checkout, not the latest nonempty code.
-  const latestCheckout = user.study_year > 1 ? regs.filter(reg => reg.user_id === user.id && reg.status === 'COMPLETED')
-    .sort((a,b)=>(Date.parse(b.checkout_at || '') || 0)-(Date.parse(a.checkout_at || '') || 0))[0] : undefined;
+  const latestCheckout = regs.filter(reg => reg.user_id === user.id && reg.status === 'COMPLETED' && (reg.passcode_eligible ?? user.study_year > 1))
+    .sort((a,b)=>(Date.parse(b.checkout_at || '') || 0)-(Date.parse(a.checkout_at || '') || 0))[0];
   const latestEvent = latestCheckout ? store.events.find(event=>event.id===latestCheckout.event_id) : undefined;
   const registered = events.flatMap(event => {
     const registration = regs.find(reg => reg.event_id === event.id);
@@ -1272,8 +1274,9 @@ function Empty({ message }: { message: string }) {
 
 function EventDetail({ event, user, registration, back, session }: { session: string; event: Event; user: User; registration?: Registration; back: () => void }) {
   const [done, setDone] = useState(false);
-  const passcode = registration?.status === 'COMPLETED' && user.study_year > 1 ? registration.passcode : undefined;
-  const yearOneRedirect = user.study_year === 1 && registration && registration.status !== 'REGISTERED' && event.redirect_url_year1;
+  const eligibleForPasscode = registration?.passcode_eligible ?? user.study_year > 1;
+  const passcode = registration?.status === 'COMPLETED' && eligibleForPasscode ? registration.passcode : undefined;
+  const yearOneRedirect = !eligibleForPasscode && registration && registration.status !== 'REGISTERED' && event.redirect_url_year1;
   const completed = registration?.status === 'COMPLETED';
 
   return (
@@ -1350,7 +1353,7 @@ function EventDetail({ event, user, registration, back, session }: { session: st
           )}
 
           {/* Passcode Unlock */}
-          {registration?.status === 'COMPLETED' && user.study_year > 1 && !passcode && (
+          {registration?.status === 'COMPLETED' && eligibleForPasscode && !passcode && (
             <div role="status" className="mt-5 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-xs text-amber-900 flex items-start gap-2.5">
               <Clock3 size={16} className="text-amber-700 flex-shrink-0 mt-0.5" />
               <div>
@@ -1950,6 +1953,7 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
       </div>}
     {managementPanel && <Modal wide title={managementPanel === 'registration' ? 'รับสมัครและอนุมัติรายชื่อ' : managementPanel === 'settings' ? 'ความปลอดภัย เครื่อง iPad และช่องทางติดต่อ' : 'จัดการ Passcode'}
       subtitle={selectedEvent.title} close={() => setManagementPanel(null)}>
+      {managementPanel === 'settings' && <EventPolicySettings key={selectedEvent.id + '-policy'} token={sessionToken} eventId={selectedEvent.id} refresh={refreshWorkspace} />}
       {managementPanel === 'settings' && <AttendanceSecuritySettings key={selectedEvent.id} token={sessionToken} eventId={selectedEvent.id} />}
       {managementPanel === 'passcodes'
         ? <PasscodeList key={selectedEventId} eventId={selectedEventId} store={store} openCodes={openCodes} remove={removePasscodes} token={sessionToken} refresh={refreshWorkspace} />
@@ -2344,10 +2348,10 @@ const PasscodeList = memo(function PasscodeList({ eventId, store, openCodes, rem
     return new Set(store.users.filter(user => user.study_year > 1 && user.role === 'STUDENT').map(user => user.id));
   }, [store.users]);
   const waitingAttended = useMemo(() => {
-    return store.regs.filter(reg => reg.event_id === eventId && !reg.passcode && seniors.has(reg.user_id) && ((!roundClosed && reg.status === 'ATTENDING') || reg.status === 'COMPLETED')).length;
+    return store.regs.filter(reg => reg.event_id === eventId && !reg.passcode && (reg.passcode_eligible ?? seniors.has(reg.user_id)) && ((!roundClosed && reg.status === 'ATTENDING') || reg.status === 'COMPLETED')).length;
   }, [store.regs, eventId, seniors, roundClosed]);
   const waitingUnchecked = useMemo(() => {
-    return store.regs.filter(reg => reg.event_id === eventId && !reg.passcode && seniors.has(reg.user_id) && reg.status === 'REGISTERED').length;
+    return store.regs.filter(reg => reg.event_id === eventId && !reg.passcode && (reg.passcode_eligible ?? seniors.has(reg.user_id)) && reg.status === 'REGISTERED').length;
   }, [store.regs, eventId, seniors, roundClosed]);
   async function matchCodes() {
     if (!supabase || matching) return;
@@ -2413,7 +2417,7 @@ const PasscodeList = memo(function PasscodeList({ eventId, store, openCodes, rem
         <div>
           <p className="text-xs text-slate-500">ทั้งหมด {rows.length} รหัส · รหัสสำรองคงเหลือ <b>{availableCount}</b> รหัส</p>
           <p className="text-sm font-extrabold text-slate-900 mt-1">
-            สแกนเข้างานจริงแล้ว (ปี 2+ รอ Passcode): <span className="text-[#7c0a02] font-black">{waitingAttended}</span> คน
+            สแกนเข้างานจริงแล้ว (ผู้มีสิทธิ์รอ Passcode): <span className="text-[#7c0a02] font-black">{waitingAttended}</span> คน
           </p>
           {waitingUnchecked > 0 && (
             <p className="text-sm text-slate-500">
@@ -2431,7 +2435,7 @@ const PasscodeList = memo(function PasscodeList({ eventId, store, openCodes, rem
       </div>
       <p className="flex items-start gap-1.5 text-sm leading-relaxed text-slate-600">
         <Sparkles size={14} className="text-amber-600 flex-shrink-0 mt-0.5" />
-        <span><b>เกณฑ์การจัดสรร Passcode:</b> รหัสสำรองจะถูกจับคู่ให้เฉพาะนักศึกษาปี 2 ขึ้นไปที่ <b>สแกนเข้างานจริงแล้ว</b> (กำลังเข้าร่วม หรือ เช็กเอาต์แล้ว) โดยเรียงลำดับจากคนที่เช็กเอาต์ก่อน และตามลำดับเวลาที่สแกนเข้างาน</span>
+        <span><b>เกณฑ์การจัดสรร Passcode:</b> รหัสสำรองจะถูกจับคู่ให้เฉพาะผู้มีสิทธิ์ Passcode ตามการตั้งค่ากิจกรรมที่ <b>สแกนเข้างานจริงแล้ว</b> (กำลังเข้าร่วม หรือ เช็กเอาต์แล้ว) โดยเรียงลำดับจากคนที่เช็กเอาต์ก่อน และตามลำดับเวลาที่สแกนเข้างาน</span>
       </p>
     </div>
     {matchNotice && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">{matchNotice}</p>}

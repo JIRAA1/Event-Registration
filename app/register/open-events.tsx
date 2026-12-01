@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { errorText, signupRpc } from '@/lib/event-registration';
+import { errorText, signupRpc, type AdmissionInfo } from '@/lib/event-registration';
 import { AlertCircle, Calendar, CheckCircle2, Loader2, MapPin, Plus, QrCode, RefreshCw } from 'lucide-react';
 
-type EventInfo = { id: string; title: string; location: string };
+type EventInfo = { id: string; title: string; location: string; admission?: AdmissionInfo };
 export function OpenEvents({ token, refresh, select, events }: {
   token: string; refresh: () => Promise<void>; select: (id: string) => void;
   events: { id: string; status: string }[];
@@ -45,7 +45,7 @@ export function OpenEvents({ token, refresh, select, events }: {
       try { await refresh(); setJoined({ event, pending: Boolean(result.pending), ready: true }); }
       catch { setJoinError('สมัครสำเร็จแล้ว แต่โหลดบัตรไม่สำเร็จ กรุณาลองโหลดบัตรอีกครั้ง'); }
       reload(value => value + 1);
-    } catch (error) { setJoinError(errorText(error)); }
+    } catch (error) { setJoinError(errorText(error)); reload(value => value + 1); }
     finally { lock.current = false; setBusy(null); }
   }
   if (!token) return null;
@@ -66,7 +66,7 @@ export function OpenEvents({ token, refresh, select, events }: {
       {!loading && !loadError && !available.length && <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 py-8 text-center"><Calendar size={28} className="mx-auto mb-3 text-slate-500" /><p className="font-medium text-slate-700">ยังไม่มีกิจกรรมใหม่ที่เปิดรับสมัคร</p><p className="mt-1 text-sm text-slate-600">กลับมาดูอีกครั้งเมื่อมีประกาศกิจกรรมใหม่</p></div>}
       {available.map(event => <article key={event.id} className="student-event-card flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0 flex-1"><h3 className="text-base font-bold text-slate-900">{event.title}</h3>{event.location && <p className="mt-2 flex items-start gap-2 text-sm text-slate-600"><MapPin size={18} />{event.location}</p>}</div>
-        <button type="button" className="action-primary w-full sm:w-auto" disabled={Boolean(busy)} onClick={() => void join(event)}>{busy === event.id ? <Loader2 size={18} className="animate-spin" /> : <Plus size={18} />}{busy === event.id ? 'กำลังสมัคร…' : 'สมัครเข้าร่วม'}</button>
+        <button type="button" className="action-primary w-full sm:w-auto" disabled={Boolean(busy) || event.admission?.open === false} onClick={() => void join(event)}>{busy === event.id ? <Loader2 size={18} className="animate-spin" /> : <Plus size={18} />}{busy === event.id ? 'กำลังสมัคร…' : event.admission?.open === false ? event.admission.message : 'สมัครเข้าร่วม'}</button>
       </article>)}
     </div>
   </section>;

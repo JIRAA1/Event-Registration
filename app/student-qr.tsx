@@ -5,7 +5,7 @@ import { QRCodeCanvas } from 'qrcode.react';
 import { getDeviceSecret } from '@/lib/device-identity';
 import { LocationAccess, useLocationAccess } from './location-access';
 import { supabase } from '@/lib/supabase';
-import { MapPin, ShieldAlert, RefreshCw, AlertCircle, ScanLine, LogOut, CheckCircle2 } from 'lucide-react';
+import { RefreshCw, ScanLine, LogOut } from 'lucide-react';
 
 function cx(...classes: (string | false | undefined | null)[]) {
   return classes.filter(Boolean).join(' ');
@@ -15,9 +15,7 @@ type Ticket = { token: string; mode: string };
 
 export function StudentQr({ session, eventId }: { session: string; eventId: string }) {
   const gps = useLocationAccess();
-  const [fallback, setFallback] = useState(false);
   const readLocation = gps.read;
-  const allowed = gps.ready || fallback;
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [remaining, setRemaining] = useState(0);
   const [message, setMessage] = useState('กำลังโหลด QR…');
@@ -38,7 +36,7 @@ export function StudentQr({ session, eventId }: { session: string; eventId: stri
       setAction(null);
     }
     async function load(transfer = false) {
-      if (document.hidden || disposed || !allowed) return;
+      if (document.hidden || disposed) return;
       clearTimeout(timer);
       const current = ++version;
       const started = Date.now();
@@ -102,58 +100,15 @@ export function StudentQr({ session, eventId }: { session: string; eventId: stri
       window.removeEventListener('online', resume);
       window.removeEventListener('offline', resume);
     };
-  }, [eventId, session, allowed, readLocation]);
+  }, [eventId, session, readLocation]);
 
   return (
     <div className="my-5 text-center max-w-sm mx-auto">
       {/* GPS Status Indicator */}
       <LocationAccess gps={gps} compact={Boolean(ticket)} />
 
-      {/* Fallback Option when GPS is not ready */}
-      {!gps.ready && !fallback && (
-        <div className="my-3 rounded-2xl border border-dashed border-amber-300 bg-amber-50/60 p-3.5 text-xs text-amber-900">
-          <p className="font-bold">อุปกรณ์ไม่รองรับหรือเปิด GPS ไม่ได้?</p>
-          <p className="mt-1 text-sm text-amber-800">
-            คุณสามารถใช้โหมดพิเศษเพื่อแสดง QR ได้ แต่ต้องแสดงบัตรนักศึกษาตัวจริงให้สตาฟตรวจ
-          </p>
-          <button
-            type="button"
-            className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 font-bold text-amber-900 border border-amber-300 shadow-sm hover:bg-amber-100 active:scale-95"
-            onClick={() => setFallback(true)}
-          >
-            <ShieldAlert size={14} className="text-amber-700" />
-            <span>แสดง QR (โหมดตรวจตัวจริง)</span>
-          </button>
-        </div>
-      )}
-
-      {/* Fallback Active Banner */}
-      {fallback && !gps.ready && (
-        <div className="my-2 rounded-xl bg-amber-100 border border-amber-300 px-3 py-1.5 text-sm font-bold text-amber-900 flex items-center justify-center gap-1.5">
-          <AlertCircle size={13} className="text-amber-700" />
-          <span>โหมดไม่มี GPS: โปรดเตรียมบัตรนักศึกษาให้สตาฟตรวจ</span>
-        </div>
-      )}
-
-      {/* QR Code Presentation */}
-      {!allowed ? (
-        <div className="rounded-2xl bg-slate-50 border border-slate-200 p-8">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-[#7c0a02]">
-            <MapPin size={24} />
-          </div>
-          <p className="mt-3 text-sm font-bold text-slate-800">กรุณาอนุญาตพิกัด GPS</p>
-          <p className="mt-1 text-xs text-slate-500">ระบบจำเป็นต้องใช้พิกัดเพื่อยืนยันว่านักศึกษาอยู่ในพื้นที่จัดกิจกรรม</p>
-          <div className="mt-4 flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={gps.request}
-              className="rounded-xl bg-[#7c0a02] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#600801] active:scale-95"
-            >
-              เปิดใช้งานตำแหน่ง (GPS)
-            </button>
-          </div>
-        </div>
-      ) : ticket && remaining > 0 ? (
+      {!gps.ready && <p role="status" className="my-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-bold text-amber-900">{gps.loading ? 'กำลังขอตำแหน่ง GPS · แสดง QR ให้เจ้าหน้าที่ได้เลย' : 'ไม่ได้เปิด GPS หรือเข้าถึง GPS ไม่ได้ · กรุณาให้เจ้าหน้าที่ตรวจบัตรก่อนสแกน'}</p>}
+      {ticket && remaining > 0 ? (
         <div className="space-y-4">
           {/* Laser Scan Frame & Corners */}
           <div className="qr-frame relative mx-auto inline-block p-4 sm:p-5 rounded-3xl bg-white shadow-xl border border-amber-200/60">

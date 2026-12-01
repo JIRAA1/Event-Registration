@@ -209,7 +209,7 @@ export function RegistrationForm({eventId,station,onExit,correctionId}:{eventId:
           void run(nextVisitor);
         }}>{station?'เสร็จแล้ว · คนถัดไป':'ปิดข้อมูลใบสมัคร'}</button>}
       </div>
-      : info.event.closed || (!correctionId && !station && !info.event.open) ? <p className="rounded-xl bg-amber-50 p-4">ปิดรับสมัครออนไลน์แล้ว กรุณาติดต่อจุดลงทะเบียนหน้างาน</p>
+      : info.event.closed || (!correctionId && !station && !info.event.open) ? <p className="rounded-xl bg-amber-50 p-4">{info.event.admission?.message || 'ปิดรับสมัครออนไลน์แล้ว กรุณาติดต่อจุดลงทะเบียนหน้างาน'}</p>
       : <>
         <form key={formKey} className="space-y-3" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;void run(()=>submit(form));}}>
           <h2 className="text-xl font-bold">{edit?'แก้ไขใบสมัคร':station?'กรอกข้อมูลผู้เข้าร่วม':'สมัครเข้าร่วมกิจกรรม'}</h2>
