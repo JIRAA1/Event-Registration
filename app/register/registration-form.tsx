@@ -1,4 +1,5 @@
 'use client';
+import {AdmissionCount,useRegistrationInfo} from './admission-count';
 import {getDeviceSecret} from '@/lib/device-identity';
 
 import {useEffect,useRef,useState} from 'react';
@@ -18,7 +19,7 @@ const fields=[
 
 export function RegistrationForm({eventId,station,onExit,correctionId}:{eventId:string;station?:string;onExit?:()=>void;correctionId?:string}) {
   const storageKey='aru-signup:'+eventId+(station?':station:'+station.slice(-12):':online');
-  const [info,setInfo]=useState<SignupInfo>();
+  const {info,error:infoError}=useRegistrationInfo(eventId);
   const [error,setError]=useState('');
   const [studentNumber,setStudentNumber]=useState('');
   const [lookup,setLookup]=useState<{id:string;step:'existing'|'new'|'missing'|'pending'|'error';message?:string}>();
@@ -63,7 +64,6 @@ export function RegistrationForm({eventId,station,onExit,correctionId}:{eventId:
         }catch{sessionStorage.removeItem(storageKey+':draft');}
       }
     }
-    signupRpc<SignupInfo>('registration_info',{p_event:eventId}).then(data=>{if(active)setInfo(data);}).catch(e=>{if(active)setError(errorText(e));});
     return ()=>{active=false};
   },[eventId,storageKey,station,correctionId]);
   const number=normalizeDigits(studentNumber);
@@ -78,7 +78,7 @@ export function RegistrationForm({eventId,station,onExit,correctionId}:{eventId:
       }catch(e){if(active)setLookup({id:number,step:'error',message:errorText(e)});}
     },450);
     return ()=>{active=false;clearTimeout(timer);};
-  },[station,secret,edit,info,eventId,number,lookupRetry]);
+  },[station,secret,edit,info?.event?.open,eventId,number,lookupRetry]);
   const status=receipt?.status;
   const claim=useRef<{key:string;result:Promise<Receipt>}|null>(null);
   const [retry,setRetry]=useState(0);
@@ -182,6 +182,8 @@ export function RegistrationForm({eventId,station,onExit,correctionId}:{eventId:
     setEdit(false);setSecret(key);
   }
   return <RegistrationFrame kiosk={!!station} title={info?.event?.title || 'ลงทะเบียนเข้าร่วมกิจกรรม'} location={info?.event?.location}>
+    {info?.event && <AdmissionCount admission={info.event.admission} stale={infoError} />}
+    {infoError && !info && <p role="alert">โหลดกิจกรรมไม่สำเร็จ กำลังลองใหม่ทุก 30 วินาที</p>}
     {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
     {!info ? (error ? <button className="action-secondary" onClick={()=>window.location.reload()}>ลองโหลดอีกครั้ง</button> : <p role="status">กำลังโหลดกิจกรรม…</p>)
       : !info.event ? <p>ไม่พบกิจกรรมนี้</p>

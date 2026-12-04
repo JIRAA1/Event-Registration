@@ -7,6 +7,7 @@ import { LocationAccess, useLocationAccess } from './location-access';
 import { useSecureScan } from './scan-confirmation';
 import { AttendanceSecuritySettings } from './attendance-security-settings';
 import { StudentQr } from './student-qr';
+import { LiveAdmissionCount } from './register/admission-count';
 import { EventPolicySettings } from './event-policy-settings';
 import { capacityRpc } from '@/lib/capacity-rpc';
 import { PasscodeRound } from './passcode-round';
@@ -1123,6 +1124,7 @@ function StudentHome({ user, events, regs, select, store, session, refresh }: { 
     return <article key={event.id} className={cx('student-event-card', attending && 'student-event-card-current')}>
       <div className="flex flex-wrap items-center gap-2"><StatusPill status={registration.status} forfeited={registration.passcode_forfeited} closed={registration.checkout_closed} />{canScan && <span className="text-sm font-medium text-emerald-700">เปิดรอบสแกน</span>}</div>
       <h3 className="mt-3 text-lg font-bold text-slate-900">{event.title}</h3>
+      <LiveAdmissionCount eventId={event.id} />
       <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600"><span className="inline-flex items-center gap-2"><MapPin size={16} />{event.location}</span><span className="inline-flex items-center gap-2"><Clock3 size={16} />{event.activity_hours} ชั่วโมงกิจกรรม</span></div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 pt-4">
         <p className="text-sm text-slate-600">{registration.passcode_forfeited ? 'ปิดรอบแล้ว และคืน Passcode จากรายการนี้แล้ว' : registration.checkout_closed && registration.status === 'ATTENDING' ? 'ไม่สแกนออกภายในรอบที่กำหนด' : done ? 'บันทึกผลการเข้าร่วมแล้ว' : attending ? 'ก่อนกลับ อย่าลืมให้เจ้าหน้าที่สแกนออก' : canScan ? 'แสดง QR ให้เจ้าหน้าที่เมื่อถึงหน้างาน' : 'รอเปิดรอบสแกนจากผู้จัดกิจกรรม'}</p>
@@ -1293,6 +1295,7 @@ function EventDetail({ event, user, registration, back, session }: { session: st
         {/* Right: Ticket & QR / Passcode Card */}
         <section className="bento event-ticket p-4 sm:p-6">
           <QrPresentation title={event.title}>
+          <LiveAdmissionCount eventId={event.id} />
           <p className="mt-2 text-sm text-slate-600">{user.full_name} · {user.student_id}</p>
 
           <div className="flex items-center justify-between border-b border-slate-100 pb-4 mt-2">
