@@ -1747,6 +1747,8 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
   const [bannerDraft, setBannerDraft] = useState(selectedEvent.banner_url || '');
   const [dashboardRows, setDashboardRows] = useState<EventDashboardRow[]>([]);
   const [dashboardLive, setDashboardLive] = useState(false);
+  const [systemOnline, setSystemOnline] = useState<{ students: number; staff: number; admins: number } | null>(null);
+  const [presenceError, setPresenceError] = useState(false);
   const [userQuery, setUserQuery] = useState('');
   const [accountFilters, setAccountFilters] = useState({ role: '', faculty: '', major: '', study_year: '', class_group: '' });
   const [newFaculty, setNewFaculty] = useState('');
@@ -1774,6 +1776,13 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
       running = true;
       try {
         const rows = await loadEventDashboard(); if (active) setDashboardRows(rows);
+        if (client) {
+          const { data, error } = await client.rpc('admin_system_presence', { p_token: sessionToken });
+          if (active) {
+            setPresenceError(Boolean(error || !data));
+            setSystemOnline(error || !data ? null : data);
+          }
+        }
         if (active && dirty && (forcePending || Date.now() - lastWorkspace >= 10000)) {
           dirty = false; forcePending = false; lastWorkspace = Date.now();
           try { await refreshWorkspace(); }
@@ -1961,11 +1970,21 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
     </Modal>}
     {/* TAB 1: Dashboard Section */}
     {(adminTab === 'all' || adminTab === 'dashboard') && (
+      <div className="space-y-5">
+      <section className="bento p-5 sm:p-6" aria-label="ผู้ใช้ออนไลน์ในระบบ">
+        <h2 className="text-lg font-extrabold text-slate-900">ออนไลน์ในระบบ</h2>
+        <p className="mt-1 text-sm text-slate-500">ผู้ใช้ที่ส่งสัญญาณภายใน 2 นาทีล่าสุด · นับคนละหนึ่งครั้ง ไม่แยกกิจกรรม · อัปเดตทุก 30 วินาที</p>
+        {systemOnline ? <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <DashboardCount icon={<Users size={18} />} label="นักศึกษาออนไลน์" value={systemOnline.students} tone="text-sky-700 bg-sky-50" />
+          <DashboardCount icon={<ScanLine size={18} />} label="สตาฟออนไลน์" value={systemOnline.staff} tone="text-rose-800 bg-rose-50" />
+          <DashboardCount icon={<Users size={18} />} label="แอดมินออนไลน์" value={systemOnline.admins} tone="text-emerald-700 bg-emerald-50" />
+        </div> : <p role="status" className="mt-3 text-sm text-slate-500">{presenceError ? 'โหลดจำนวนออนไลน์ไม่สำเร็จ กำลังรออัปเดตใหม่' : 'กำลังโหลดจำนวนออนไลน์…'}</p>}
+      </section>
       <section className="bento p-5 sm:p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
             <h2 className="text-lg font-extrabold text-slate-900">แดชบอร์ดกิจกรรมแบบเรียลไทม์</h2>
-            <p className="mt-0.5 text-sm text-slate-500">จำนวนผู้เข้าร่วมและผู้ใช้งานออนไลน์ แยกตามกิจกรรม · อัปเดตผ่าน Supabase Realtime</p>
+            <p className="mt-0.5 text-sm text-slate-500">จำนวนลงทะเบียน เช็กอิน และเช็กเอาต์ของแต่ละกิจกรรม</p>
           </div>
           <span className={cx('flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-extrabold shadow-sm', dashboardLive ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200')}>
             <i className={cx('h-1.5 w-1.5 rounded-full', dashboardLive ? 'animate-pulse bg-emerald-500' : 'bg-amber-500')} />
@@ -1987,13 +2006,12 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
             <div className="mt-4 grid grid-cols-2 gap-2">
               <DashboardCount icon={<ArrowDownRight size={14} />} label="เช็กอินแล้ว" value={row.checked_in_count} tone="text-emerald-700 bg-emerald-50" />
               <DashboardCount icon={<ArrowUpRight size={14} />} label="เช็กเอาต์แล้ว" value={row.checked_out_count} tone="text-amber-700 bg-amber-50" />
-              <DashboardCount icon={<Users size={14} />} label="นักศึกษาออนไลน์" value={row.online_students} tone="text-sky-700 bg-sky-50" />
-              <DashboardCount icon={<ScanLine size={14} />} label="สตาฟออนไลน์" value={row.online_staff} tone="text-rose-800 bg-rose-50" />
             </div>
           </article>)}
           {dashboardRows.length === 0 && <p className="col-span-full rounded-xl bg-slate-50 p-6 text-center text-xs text-slate-500">กำลังโหลดข้อมูลกิจกรรม…</p>}
         </div>
       </section>
+      </div>
     )}
 
     {/* TAB 2: Events & Codes Management */}
