@@ -45,21 +45,23 @@ export function useSecureScan(context: string) {
     if (busy.current || !supabase) return null;
     busy.current = true;
     try {
-      const endpoint = recovery ? 'admin_recover_attendance_qr' : 'redeem_location_qr';
-      const payload = recovery ? { p_session_token: args.p_session_token, p_event_id: args.p_event_id, p_ticket: args.p_ticket } : args;
-      let response = await supabase.rpc(endpoint, { ...payload, p_location: read() });
+      const client = supabase;
+      const send = async (confirmation: {p_confirm?: boolean; p_reason?: string} = {}) => {
+        const options = { p_location: read(), ...confirmation };
+        const result = await client.rpc('ops_scan', { ...args, p_scan_mode: recovery ? 'RECOVERY' : args.p_scan_mode, ...options });
+        if (result.error?.code !== 'PGRST202') return result;
+        return recovery
+          ? client.rpc('admin_recover_attendance_qr', { p_session_token: args.p_session_token, p_event_id: args.p_event_id, p_ticket: args.p_ticket, ...options })
+          : client.rpc('redeem_location_qr', { ...args, ...options });
+      };
+      let response = await send();
       if (['GPS_CONFIRM_REQUIRED', 'RECOVERY_CONFIRM_REQUIRED'].includes(response.data?.code)) {
         const reason = await new Promise<string | null>(resolve => {
           answer.current = resolve;
           setWarning(response.data as Warning);
         });
         if (reason === null) return null;
-        response = await supabase.rpc(endpoint, {
-          ...payload,
-          p_location: read(),
-          p_confirm: true,
-          p_reason: reason,
-        });
+        response = await send({p_confirm:true, p_reason:reason});
       }
       return response;
     } finally {

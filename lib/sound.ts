@@ -30,8 +30,14 @@ class ScannerSoundEngine {
     oscillator.stop(start + duration);
   }
 
-  playCheckInSuccess() { this.tone(1200, 0.1, 'triangle', 0, 0.34); }
+  playDuplicate() {
+    this.tone(620, 0.11, 'sine', 0);
+    this.tone(620, 0.11, 'sine', 0.16);
+    navigator.vibrate?.([60, 70, 60]);
+  }
+  playCheckInSuccess() { navigator.vibrate?.(50); this.tone(1200, 0.1, 'triangle', 0, 0.34); }
   playCheckOutSuccess() {
+    navigator.vibrate?.(50);
     this.tone(1000, 0.09, 'triangle', 0, 0.3);
     this.tone(1500, 0.12, 'triangle', 0.11, 0.34);
   }
