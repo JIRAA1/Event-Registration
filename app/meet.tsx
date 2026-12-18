@@ -7,6 +7,7 @@ import { getDeviceSecret } from '@/lib/device-identity';
 import { soundEngine } from '@/lib/sound';
 import { LocationAccess, useLocationAccess } from './location-access';
 import type { Html5Qrcode } from 'html5-qrcode';
+import { MeetShare } from './meet-share';
 import './meet.css';
 
 type Entry = {
@@ -49,7 +50,10 @@ type Day = {
   rated: boolean;
   updated: string;
 };
-type Meet = {
+export type Meet = {
+  accepting: boolean;
+  description?: string;
+  banner?: string;
   id: string;
   title: string;
   sports: boolean;
@@ -100,7 +104,7 @@ function status(state: string, d: Day, now: number) {
     );
   return states[state];
 }
-async function api(token: string, action: string, p: Params = {}) {
+export async function api(token: string, action: string, p: Params = {}) {
   if (!supabase) throw Error('ติดต่อระบบไม่ได้');
   const { data, error } = await supabase.rpc('meet_api', { p_token: token, p_action: action, p });
   if (error)
@@ -341,7 +345,12 @@ function Workspace(props: Props) {
         ) : (
           <p>ไม่มีสิทธิ์สแกน</p>
         ))}
-      {tab === 'admin' && <Admin {...props} />}
+      {role === 'ADMIN' && tab === 'admin' && (
+        <>
+          <MeetShare key={e.id} event={e} run={props.run} />
+          <Admin {...props} />
+        </>
+      )}
     </>
   );
 }
@@ -363,7 +372,7 @@ function Code({ value }: { value: string }) {
     </p>
   );
 }
-function Booking({ event: e, token, run, now, reload }: Props) {
+export function Booking({ event: e, token, run, now, reload }: Props) {
   type Choice = { cat: number; sports: string[]; stamp?: string; date: string };
   const [draft, edit] = useState<Record<string, Choice>>({}),
     [active, open] = useState('');
@@ -372,14 +381,16 @@ function Booking({ event: e, token, run, now, reload }: Props) {
   const total = e.days.filter((d) => (draft[d.id] ? draft[d.id].cat : d.mine && d.mine.state !== 'CANCEL')).length;
   return (
     <>
-      <p>เลือกได้สูงสุด {e.max_days} วัน · นักกีฬาต้องได้รับการรับรองก่อนสแกน</p>
+      <p>เลือกได้สูงสุด {e.max_days} วัน{e.sports && ' · นักกีฬาต้องได้รับการรับรองก่อนสแกน'}</p>
+      {!e.accepting && <p role="alert">ปิดรับสมัครออนไลน์แล้ว</p>}
       {e.days.map((d) => {
         const r = d.mine,
           end = closed(d, now),
           locked =
+            !e.accepting ||
             end ||
             now < ms(d.opens) ||
-            now >= ms(r ? d.edits : d.closes) ||
+            now >= ms(d.closes) || (r && now >= ms(d.edits)) ||
             ['IN', 'DONE'].includes(r?.state || '');
         const v = draft[d.id] || {
           cat: r && r.state !== 'CANCEL' ? r.cat : 0,
@@ -466,7 +477,8 @@ function Booking({ event: e, token, run, now, reload }: Props) {
                 )}
               </>
             )}
-            {locked && !end && now < ms(d.opens) && <small>เปิดรับ {time(d.opens)}</small>}
+            {locked && !end && e.accepting && now >= ms(d.closes) && <small>ปิดรับสมัครแล้ว</small>}
+            {locked && !end && e.accepting && now < ms(d.opens) && <small>เปิดรับ {time(d.opens)}</small>}
             {end && <small>ปิดรอบแล้ว</small>}
             {scan && (
               <button onClick={() => open(active === d.id ? '' : d.id)}>
@@ -483,7 +495,7 @@ function Booking({ event: e, token, run, now, reload }: Props) {
           </article>
         );
       })}
-      {!!rows.length && (
+      {e.accepting && !!rows.length && (
         <div className="save">
           <button
             disabled={

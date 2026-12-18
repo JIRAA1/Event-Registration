@@ -43,6 +43,9 @@ module.exports = async ({ db, call, ADMIN, STAFF, opts }) => {
         days: [plan, { ...plan, day: next, starts: next + 'T00:00:00+07', ends: next + 'T23:59:59+07' }],
       })
     ).id;
+    const info = async (token=null) => (await db.query('select public.meet_registration_info($1,$2) v',[event,token])).rows[0].v;
+    assert.equal(await info(), null);
+    assert.equal((await info(ADMIN)).published,false);
     await admin('settings', { published: true });
     const list = async (token) => (await api(token, 'list')).events.find((e) => e.id === event).days;
     const [{ id: day }, { id: tomorrow }] = await list(ADMIN);
@@ -50,9 +53,19 @@ module.exports = async ({ db, call, ADMIN, STAFF, opts }) => {
     const club = (await call('login_device', 'STUDENT', '01012549', 'f'.repeat(64))).session_token;
     const post = (tok, cat, date = today, stamp) =>
       api(tok, 'book', { rows: [{ date, cat, sports: cat === 2 ? ['ball'] : [], stamp }] });
+    const page = {description:'Sports days',banner:'',accepting:false};
+    await assert.rejects(api(student,'page',page));
+    await admin('page',page);
+    assert.equal((await info()).accepting,false);
+    await assert.rejects(post(student,2), /ปิดรับสมัคร/);
+    await admin('page',{...page,accepting:true});
     await post(student, 2);
     assert.equal((await list(student))[0].mine.state, 'PENDING');
     await admin('roster', { rows: [{ date: today, sid: 'STUDENT2', cat: 2, sports: ['ball'] }] });
+    const pub = await info();
+    assert.equal(pub.description,page.description);
+    assert.deepEqual(pub.days[0].counts,[0,1]);
+    assert.ok(!('mine' in pub.days[0]) && !('lat' in pub.days[0]));
     const qr = async () => api(student, 'qr', { day, device, fix: fix() });
     const { ticket } = await qr();
     const scan = (token, extra = {}) => api(token, 'scan', { day, ticket, fix: fix(), ...extra });

@@ -1,0 +1,17 @@
+.wrap{max-width:850px;margin:auto;padding:0 14px 80px;overflow-wrap:anywhere;color:#222d44}
+.wrap>header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:20px 4px;font-size:.88rem}
+.wrap a{font-weight:800;color:#821729}
+.hero{background:#630c20 center/cover;color:white;border-radius:24px;padding:clamp(22px,5vw,48px);margin-bottom:16px;box-shadow:0 12px 32px #62132722}
+.hero strong{font-size:.85rem;color:#ffe098}
+.hero h1{font-size:clamp(1.7rem,5vw,2.7rem);font-weight:800;line-height:1.3;margin:14px 0}
+.intro{white-space:pre-wrap;padding:12px 8px 24px}
+.wrap .login{display:grid;gap:12px;grid-template-columns:1fr 1fr auto;align-items:end;margin:0 0 24px;background:#fffaf5}
+.login h2,.login small{grid-column:1/-1}
+.login label{min-width:0}
+.wrap .login input{display:block;font-size:16px;width:100%;margin:4px 0 0}
+.seats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:10px;margin-top:12px}
+.seats div{background:#f6f7fa;padding:12px;border-radius:12px;font-size:.9rem}
+.seats progress{display:block;width:100%;height:9px;accent-color:#981b32;margin:6px 0}
+.wrap :global(.meet .save){bottom:12px}
+.wrap :global(.meet .notice){top:8px}
+@media(max-width:640px){.wrap .login{grid-template-columns:1fr}.wrap :global(.choices button){flex:1 1 100%}}
