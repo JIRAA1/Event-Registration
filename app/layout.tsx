@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import './interface.css';
 
 export const viewport: Viewport = { colorScheme: 'light' };
 

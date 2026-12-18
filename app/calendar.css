@@ -1,0 +1,240 @@
+.meet .ep-picker {
+  container-type: inline-size;
+  min-width: 0;
+  padding-top: 12px;
+}
+.ep-heading,
+.ep-month,
+.ep-tools,
+.ep-legend,
+.ep-chips {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ep-heading > span,
+.ep-badge {
+  background: #fef3da;
+  padding: 5px 11px;
+  border-radius: 16px;
+  font-size: 0.83rem;
+  color: #773c04;
+  font-weight: 700;
+}
+.ep-badge {
+  display: inline-block;
+  background: #e1f7ed;
+  color: #005840;
+  margin: 6px 0;
+}
+.ep-roles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: #f2f3f7;
+  border-radius: 16px;
+  margin: 12px 0;
+  padding: 4px;
+}
+.ep-month {
+  margin-bottom: 6px;
+}
+.meet .ep-month button {
+  padding: 0;
+  background: #f6f7fa;
+  color: #64132b;
+  width: 44px;
+}
+.ep-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(3px, 1cqw, 7px);
+  text-align: center;
+}
+.ep-days > span {
+  color: #929bad;
+  font-size: 0.84rem;
+  line-height: 30px;
+}
+.ep-days > span:nth-child(-n + 7) {
+  font-weight: bold;
+  color: #53647b;
+}
+.meet .ep-days button[data-tone] {
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--fg);
+  position: relative;
+  flex-direction: column;
+  gap: 0;
+  padding: 4px 0;
+  font-size: 1rem;
+  line-height: 1.2;
+  min-height: 44px;
+}
+.meet .ep-days button[aria-current] {
+  outline: 2px solid #3a1521;
+  outline-offset: 1px;
+}
+.ep-days button svg,
+.ep-days button b {
+  height: 13px;
+  width: 13px;
+  font-size: 12px;
+}
+.ep-days button i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  margin: 4px;
+}
+.ep-picker [data-tone='free'] {
+  --bg: #e0f6ed;
+  --fg: #05634b;
+}
+.ep-picker [data-tone='low'] {
+  --bg: #fff0c6;
+  --fg: #8e4404;
+}
+.ep-picker [data-tone='full'],
+.ep-picker [data-tone='remove'] {
+  --bg: #ffe3e4;
+  --fg: #a11b31;
+}
+.ep-picker [data-tone='off'] {
+  --bg: #eef1f5;
+  --fg: #59687c;
+}
+.ep-picker [data-tone='picked'] {
+  --bg: #2159b8;
+  --fg: white;
+}
+.ep-picker [data-tone='mine'] {
+  --bg: #7444b3;
+  --fg: white;
+}
+.ep-legend {
+  justify-content: center;
+  margin: 12px 0;
+  font-size: 0.77rem;
+}
+.ep-legend i {
+  display: inline-block;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1px solid #0002;
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+.meet .ep-tools select {
+  flex: 1;
+  min-width: 112px;
+  width: auto;
+}
+.ep-tools button {
+  flex: auto;
+}
+.meet .ep-detail {
+  align-self: start;
+  padding: 16px;
+  background: linear-gradient(155deg, #fffbf6, #fff 45%);
+}
+.ep-detail small svg {
+  display: inline;
+  width: 15px;
+  height: 15px;
+}
+.meet .ep-seat[aria-pressed] {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: stretch;
+  gap: 4px;
+  text-align: left;
+  width: 100%;
+  padding: 12px;
+  margin: 10px 0;
+  border: 1px solid #dee5ec;
+  background: white;
+  color: #20334c;
+  opacity: 1;
+}
+.ep-seat b {
+  text-align: right;
+}
+.ep-seat svg {
+  display: inline;
+}
+.meet .ep-seat[aria-pressed='true'] {
+  background: #fff1f0;
+  border-color: #96162f;
+  color: #801228;
+}
+.ep-seat progress {
+  width: 100%;
+  min-width: 0;
+  grid-column: 1/-1;
+  height: 9px;
+  accent-color: #a0223a;
+}
+.ep-seat span:last-child {
+  grid-column: 1/-1;
+  font-weight: 500;
+  font-size: 0.85rem;
+}
+.ep-games {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+}
+.ep-games label {
+  background: #f3f6fa;
+  padding: 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.ep-chips {
+  justify-content: flex-start;
+  margin-top: 14px;
+}
+.meet .ep-chips button {
+  font-size: 0.8rem;
+  padding: 6px 10px;
+  min-height: 36px;
+}
+.meet .ep-picker .save {
+  background: white;
+  border: 1px solid #e8dacf;
+  box-shadow: 0 4px 24px #47112218;
+  margin-bottom: 0;
+}
+.ep-save button:last-child {
+  flex: auto;
+}
+.ep-picker p[role='status'] {
+  font-size: 0.92rem;
+  background: #fff6dc;
+  color: #713b00;
+  padding: 10px;
+  border-radius: 10px;
+}
+@container (min-width:680px) {
+  .ep-columns {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 24px;
+  }
+  .meet .ep-detail {
+    margin: 0;
+  }
+  .ep-save button:last-child {
+    flex: 0 1 290px;
+  }
+  .meet .ep-days button[data-tone] {
+    min-height: 52px;
+  }
+}

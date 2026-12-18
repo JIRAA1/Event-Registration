@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import {Metrics,ScanCounts} from './visuals';
 import { createPortal } from 'react-dom';
 import { Activity, History, Printer, Star } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -43,7 +44,7 @@ export function NetworkStatus() {
   },[]);
   const failed = status.includes('·');
   if (failed) return createPortal(<div role="alert" className="pointer-events-none fixed inset-x-2 top-2 z-[200] rounded-xl bg-red-800 p-3 text-center text-sm font-bold text-white shadow-lg">{status}</div>,document.body);
-  return <span role="status" className="hidden rounded-full bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800 sm:inline-flex">{supabase ? status : 'โหมดสาธิต'}</span>;
+  return <span role="status" className="ep-network rounded-full bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800 inline-flex">{supabase ? status : 'โหมดสาธิต'}</span>;
 }
 
 type Entry = {at:string; student?:string; reason:string; kind:string; mode:string; alert?:string};
@@ -75,6 +76,7 @@ export function ScanHistory({token,eventId,change}:Access & {change:unknown}) {
   const entries=[...rows,...local].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,50);
   return <details className="mt-4 rounded-2xl border border-slate-200 bg-white p-3 text-sm text-slate-800" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary className="cursor-pointer py-2 font-bold"><History className="mr-2 inline" size={17}/>ประวัติที่ฉันสแกน · 50 รายการล่าสุด</summary>
+    <ScanCounts kinds={entries.map(x=>x.kind)}/>
     {error && <p>อัปเดตประวัติจากเซิร์ฟเวอร์ไม่ได้</p>}
     <div className="max-h-72 divide-y overflow-auto">{!entries.length ? 'ยังไม่มีรายการ' : entries.map((r,i)=><div key={i} className="py-2">
       <small>{time(r.at)} · {r.mode}</small>
@@ -165,7 +167,7 @@ export function Monitor({token,eventId,event}:Access & {event:EventInfo}) {
     return ()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',load);};
   },[token,eventId]);
   if (!token || !eventId) return null;
-  if (!stats) return <p role="status">{failed?'โหลดข้อมูลกิจกรรมไม่ได้ กรุณาตรวจสอบการเชื่อมต่อและเวอร์ชันฐานข้อมูล':'กำลังโหลดข้อมูลกิจกรรม…'}</p>;
+  if (!stats) return <p role="status" className={failed?undefined:"ep-skeleton"}>{failed?'โหลดข้อมูลกิจกรรมไม่ได้ กรุณาตรวจสอบการเชื่อมต่อและเวอร์ชันฐานข้อมูล':'กำลังโหลดข้อมูลกิจกรรม…'}</p>;
   const a=stats.attendance,f=stats.feedback;
   const counts:[string,string|number][]=[
     ['จำนวนรับสมัคร',stats.capacity??'ไม่จำกัด'],['ลงทะเบียนแล้ว',a.total],['สแกนเข้าแล้วสะสม',a.entered],['กำลังเข้าร่วม',a.active],
@@ -178,9 +180,7 @@ export function Monitor({token,eventId,event}:Access & {event:EventInfo}) {
       <p className="text-sm text-slate-600">{failed?'อัปเดตไม่ได้ · ข้อมูลล่าสุด ':'อัปเดตทุก 15 วินาที · '}{time(stats.at)}</p></div>
       <button type="button" disabled={failed} className={button} onClick={()=>printReport(event,stats,counts)}><Printer size={16} className="mr-2 inline"/>รายงานสรุป / PDF</button>
     </div>
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">{counts.map(([label,n])=><div key={label} className="rounded-2xl bg-slate-50 p-3">
-      <div className="text-sm text-slate-600">{label}</div><strong className="text-xl tabular-nums">{n}</strong>
-    </div>)}</div>
+    <Metrics items={counts}/>
     <details open={stats.alerts.length>0} className="rounded-xl bg-amber-50 p-3 text-amber-950">
       <summary className="cursor-pointer font-bold">แจ้งเตือนอุปกรณ์ · {stats.alerts.length} รายการล่าสุด (สูงสุด 30)</summary>
       <div className="max-h-56 overflow-auto">{stats.alerts.map((r,i)=><p className="py-1 text-sm" key={i}>{time(r.at)} · {r.student} · {r.alert}</p>)}</div>

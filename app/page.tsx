@@ -26,7 +26,9 @@ import { AttendanceList } from './attendance-list';
 import { birthDateToInput } from '@/lib/birth-date';
 import { PasswordInput } from './password-input';
 import { BirthDateField } from './birth-date-field';
-import { Camera, CameraOff, Save, Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Award, Bell, BookOpen, Building2, Calendar, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clipboard, Clock3, Download, ExternalLink, Eye, FileSpreadsheet, FileUp, Filter, Gauge, GraduationCap, Layers, LayoutDashboard, Loader2, Lock, LogOut, MapPin, Menu, Phone, Plus, QrCode, RefreshCw, ScanLine, Search, Settings2, ShieldCheck, Sparkles, Ticket, Trash2, Unlock, UserCheck, Users, UserX, X, Zap } from 'lucide-react';
+import {Analytics} from './visuals';
+import {CameraTools} from './camera-tools';
+import {Trophy, TriangleAlert, Camera, CameraOff, Save, Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Award, Bell, BookOpen, Building2, Calendar, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clipboard, Clock3, Download, ExternalLink, Eye, FileSpreadsheet, FileUp, Filter, Gauge, GraduationCap, Layers, LayoutDashboard, Loader2, Lock, LogOut, MapPin, Menu, Phone, Plus, QrCode, RefreshCw, ScanLine, Search, Settings2, ShieldCheck, Sparkles, Ticket, Trash2, Unlock, UserCheck, Users, UserX, X, Zap } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { NetworkStatus, ScanHistory, Survey, Monitor as EventMonitor, localScanFailure } from './operations';
 import { bannerBackground, bannerWarning } from '@/lib/event-banner';
@@ -100,11 +102,11 @@ function EventPass() {
   const [academicCatalog, setAcademicCatalog] = useState<AcademicFaculty[]>(defaultAcademicCatalog);
   const [user, setUser] = useState<User | null>(offlineScanner ? staffUser : null);
   const [sessionToken, setSessionToken] = useState('');
-  const [view, setView] = useState<'home' | 'studentStats' | 'scanner' | 'admin' | 'event'>(offlineScanner ? 'scanner' : 'home');
+  const [view, setView] = useState<'home' | 'qr' | 'codes' | 'activities' | 'studentStats' | 'scanner' | 'admin' | 'event'>(offlineScanner ? 'scanner' : 'home');
   const [activeEvent, setActiveEvent] = useState('evt-aru-01');
   const [selectedEvent, setSelectedEvent] = useState('evt-aru-01');
   const [flash, setFlash] = useState<'success' | 'checkout' | 'error' | ''>('');
-  const [scanMessage, setScanMessage] = useState<{ ok: boolean; title: string; detail: string } | null>(null);
+  const [scanMessage, setScanMessage] = useState<{ ok: boolean; duplicate?:boolean; title: string; detail: string } | null>(null);
   const [recoveryScan, setRecoveryScan] = useState(false);
   const [scannerOn, setScannerOn] = useState(false);
   const [modal, setModal] = useState<'walkin' | 'event' | 'codes' | 'staff' | 'editUser' | null>(null);
@@ -127,6 +129,7 @@ function EventPass() {
   const [walkinMajor, setWalkinMajor] = useState('');
   const [mobileNav, setMobileNav] = useState(false);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [view, activeEvent]);
+  const lastCamera=useRef('');
   const scannerRef = useRef<{ clear: () => void | Promise<void>; stop: () => Promise<void> } | null>(null);
   const cooldown = useRef<Map<string, number>>(new Map());
   const loadingRef = useRef(false);
@@ -213,7 +216,7 @@ function EventPass() {
     return !error && data?.success && Array.isArray(data.events) ? data.events as EventDashboardRow[] : [];
   }, [sessionToken]);
 
-  useEffect(() => { setStore(readStore()); localStorage.removeItem('aru-user-v1'); const session = sessionStorage.getItem('aru-user-v1'); if (session) { try { setUser(JSON.parse(session) as User) } catch { sessionStorage.removeItem('aru-user-v1') } } const token = sessionStorage.getItem('aru-session-token') || ''; setSessionToken(token); if (token && supabase) { void supabase.rpc('load_workspace', { p_session_token: token }).then(({ data, error }) => { if (!error && data?.success) { setWorkspaceReady(true); setStore(workspaceStore(data)); setAcademicCatalog(workspaceCatalog(data)); if (data.user) { setUser(data.user as User); sessionStorage.setItem('aru-user-v1', JSON.stringify(data.user)); } if (data.events?.[0]) { setSelectedEvent(data.events[0].id); setActiveEvent(data.events[0].id); } } else if (!error && data?.success === false) expireSession(token); }); } }, [expireSession]);
+  useEffect(() => { setStore(readStore()); localStorage.removeItem('aru-user-v1'); const session = sessionStorage.getItem('aru-user-v1'); if (session) { try { const saved=JSON.parse(session) as User;setUser(saved);if(saved.role==='ADMIN')setView('admin');if(saved.role==='STAFF')setView('scanner'); } catch { sessionStorage.removeItem('aru-user-v1') } } const token = sessionStorage.getItem('aru-session-token') || ''; setSessionToken(token); if (token && supabase) { void supabase.rpc('load_workspace', { p_session_token: token }).then(({ data, error }) => { if (!error && data?.success) { setWorkspaceReady(true); setStore(workspaceStore(data)); setAcademicCatalog(workspaceCatalog(data)); if (data.user) { setUser(data.user as User); sessionStorage.setItem('aru-user-v1', JSON.stringify(data.user)); } if (data.events?.[0]) { setSelectedEvent(data.events[0].id); setActiveEvent(data.events[0].id); } } else if (!error && data?.success === false) expireSession(token); }); } }, [expireSession]);
   useEffect(() => { try { localStorage.setItem(storeKey, JSON.stringify(store)); } catch { } }, [store]);
   useEffect(() => { if (!mobileNav) return; const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileNav(false); }; window.addEventListener('keydown', close); return () => window.removeEventListener('keydown', close); }, [mobileNav]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2800); return () => clearTimeout(t) }, [toast]);
@@ -363,7 +366,7 @@ function EventPass() {
       const { data, error } = response;
       if (error || !data?.success) {
         if (error) localScanFailure(activeEvent,'ไม่ได้รับการยืนยันจากเซิร์ฟเวอร์ โปรดตรวจสอบสถานะก่อนลองใหม่');
-        setScanMessage({ ok: false, title: data?.message || error?.message || 'สแกนไม่สำเร็จ', detail: error ? 'ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง' : 'กรุณาตรวจสอบบัตรก่อนสแกนอีกครั้ง' });
+        setScanMessage({ ok: false, duplicate:!!data?.duplicate, title: data?.message || error?.message || 'สแกนไม่สำเร็จ', detail: error ? 'ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง' : 'กรุณาตรวจสอบบัตรก่อนสแกนอีกครั้ง' });
         setFlash('error'); data?.duplicate ? soundEngine.playDuplicate() : soundEngine.playError(); return;
       }
       const isOut = data.new_status === 'COMPLETED';
@@ -381,7 +384,7 @@ function EventPass() {
   }
   const latestScan = useRef(scanPayload);
   latestScan.current = scanPayload;
-  async function startScanner() {
+  async function startScanner(swap=false) {
     soundEngine.unlockAudio();
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { const message = 'เบราว์เซอร์บล็อกกล้องบน HTTP ให้เปิดผ่าน HTTPS หรือ localhost'; setScanMessage({ ok: false, title: 'ต้องใช้การเชื่อมต่อที่ปลอดภัย', detail: message }); setToast(message); return; }
     setScanMessage({ ok: true, title: 'กำลังขอใช้กล้อง', detail: 'อนุญาตสิทธิ์ Camera ในหน้าต่างของเบราว์เซอร์' });
@@ -391,9 +394,9 @@ function EventPass() {
       scannerRef.current = scanner;
       const cameras = await Html5Qrcode.getCameras();
       if (!cameras.length) throw new DOMException('ไม่พบกล้องที่เชื่อมต่ออยู่', 'NotFoundError');
-      const camera = cameras.find(({ label }) => /back|rear|environment|หลัง/i.test(label)) || cameras[0];
+      const camera = swap ? cameras[(cameras.findIndex(c=>c.id===lastCamera.current)+1)%cameras.length] : cameras.find(({ label }) => /back|rear|environment|หลัง/i.test(label)) || cameras[0];
       await scanner.start(camera.id, { fps: 20, qrbox: (width, height) => { const size = Math.min(260, Math.floor(Math.min(width, height) * 0.8)); return { width: size, height: size }; } }, (text) => { void latestScan.current(text) }, () => { });
-      setScannerOn(true);
+      lastCamera.current=camera.id;setScannerOn(true);
       setScanMessage({ ok: true, title: 'กล้องพร้อมทำงาน', detail: `กำลังใช้กล้อง ${camera.label || 'เริ่มต้น'} · เล็ง QR Code ให้อยู่ในกรอบ` });
     }
     catch (error) {
@@ -707,6 +710,8 @@ function EventPass() {
                 <NavButton active={view === 'home'} icon={<LayoutDashboard size={15} />} theme="rose" onClick={() => setView('home')}>
                   กิจกรรมของฉัน
                 </NavButton>
+                <NavButton active={view === 'qr'} icon={<QrCode size={15}/>} theme="rose" onClick={()=>setView('qr')}>QR</NavButton>
+                <NavButton active={view === 'codes'} icon={<Ticket size={15}/>} theme="amber" onClick={()=>setView('codes')}>รหัส</NavButton>
                 <NavButton active={view === 'studentStats'} icon={<Gauge size={15} />} theme="emerald" onClick={() => setView('studentStats')}>
                   สรุปของฉัน
                 </NavButton>
@@ -834,16 +839,15 @@ function EventPass() {
     )}
 
     {user?.role === 'STUDENT' && <nav className="student-mobile-nav xl:hidden" aria-label="เมนูนักศึกษา">
-      <button aria-current={view === 'home' || view === 'event' ? 'page' : undefined} onClick={() => { setView('home'); setMobileNav(false); }}><LayoutDashboard size={21} /><span>กิจกรรมของฉัน</span></button>
-      <button aria-current={view === 'studentStats' ? 'page' : undefined} onClick={() => { setView('studentStats'); setMobileNav(false); }}><Gauge size={21} /><span>สรุปของฉัน</span></button>
-      <button aria-expanded={mobileNav} aria-controls="mobile-menu" onClick={() => setMobileNav(v => !v)}><Users size={21} /><span>บัญชีและเมนู</span></button>
+      {([['home','หน้าแรก',LayoutDashboard],['activities','กิจกรรม',Calendar],['qr','QR',QrCode],['codes','รหัส',Ticket],['studentStats','สรุป',Gauge]] as const).map(([key,label,Icon])=>
+        <button key={key} aria-current={view===key||key==='qr'&&view==='event'?'page':undefined} onClick={()=>{setView(key);setMobileNav(false);window.scrollTo(0,0)}}><Icon size={21}/><span>{label}</span></button>)}
     </nav>}
     <div key={view} className="page-transition mx-auto mt-6 max-w-[1440px]">
-      {user && sessionToken && isSupabaseConfigured && !scannerOn && ['home','scanner','admin'].includes(view) && <Meets key={user.id} role={user.role} token={sessionToken} stop={() => void stopScanner()} />}
+      {user && sessionToken && isSupabaseConfigured && !scannerOn && ['home','scanner','activities','qr','codes'].includes(view) && <Meets shortcut={view} key={user.id} role={user.role} token={sessionToken} stop={() => void stopScanner()} />}
       {view === 'scanner' && user && user.role !== 'STUDENT' && isSupabaseConfigured && <LocationAccess gps={gps} />}
       {secureScan.confirmation}
       {view === 'scanner' && user?.role === 'ADMIN' && <label className="mx-auto mb-3 flex max-w-5xl items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm"><input type="checkbox" checked={recoveryScan} onChange={e => setRecoveryScan(e.target.checked)} className="h-5 w-5" />ยืนยันกลุ่มตกหล่น (หลังปิดรอบ · รับรหัสที่คืนมา · ต้องตรวจบัตรและระบุเหตุผล)</label>}
-      {!user ? <Landing loginError={loginError} enterAs={() => void withLoading('กำลังตรวจสอบบัญชีผู้ใช้…', enterAs)} saving={saving || Boolean(loadingMessage)} /> : view === 'scanner' && user.role !== 'STUDENT' ? <ScannerView token={sessionToken} user={user} event={currentEvent} events={store.events} activeEvent={activeEvent} setActiveEvent={setActiveEvent} scannerOn={scannerOn} scannerLocked={scannerLocked} toggleScannerLock={() => setScannerLocked(value => !value)} startScanner={() => void withLoading('กำลังเปิดกล้อง…', startScanner)} stopScanner={() => void withLoading('กำลังปิดกล้อง…', stopScanner)} deviceMode={deviceMode} scanMode={setScanMode} scanInput={scanInput} setScanInput={setScanInput} scanPayload={async (raw: string) => { await withLoading('กำลังตรวจสอบ QR…', () => scanPayload(raw)); }} scanMessage={scanMessage} flash={flash} attendance={attendance} registered={registered} reserveLeft={reserveLeft} openWalkin={() => setModal('walkin')} /> : view === 'admin' && user.role === 'ADMIN' ? <AdminView isImportingRef={isImportingRef} deleteBatch={(kind, values) => withLoading('กำลังลบรายการ…', () => deleteBatch(kind, values))} sessionToken={sessionToken} store={store} academicCatalog={academicCatalog} manageAcademicCatalog={(...args) => withLoading('กำลังบันทึกคณะและสาขา…', () => manageAcademicCatalog(...args))} selectedEvent={selected} selectedEventId={selectedEvent} setSelectedEvent={setSelectedEvent} openCreate={() => setModal('event')} openCodes={() => setModal('codes')} openStaff={() => setModal('staff')} editUser={(target: User) => { setEditingUser(target); setEditingFaculty(target.faculty); setEditingMajor(target.major); setModal('editUser') }} deleteUser={(target: User) => void withLoading('กำลังลบบัญชีผู้ใช้…', () => deleteManagedUser(target))} deleteActivity={() => void withLoading('กำลังลบกิจกรรม…', deleteActivity)} deleteRegistration={(id: string) => void withLoading('กำลังนำรายชื่อออก…', () => deleteRegistration(id))} importError={importError} csvFile={csvFile} setCsvFile={setCsvFile} importCsv={roster => void withLoading('กำลังนำเข้ารายชื่อ…', () => importCsv(roster))} enrollRosterToEvent={() => withLoading('กำลังผูกรายชื่อเข้ากิจกรรม…', enrollRosterToEvent)} refreshWorkspace={refreshWorkspace} loadEventDashboard={loadEventDashboard} updateEvent={(patch: Partial<Event>) => withLoading('กำลังบันทึกการเปลี่ยนแปลง…', () => updateSelectedEvent(patch))} /> : view === 'studentStats' && user.role === 'STUDENT' ? <StudentStatsView user={user} events={store.events.filter(e => studentRegs.some(r => r.event_id === e.id))} regs={studentRegs} /> : view === 'event' && user.role === 'STUDENT' ? <EventDetail session={sessionToken} event={store.events.find(e => e.id === activeEvent) || currentEvent} user={user} registration={studentRegs.find(r => r.event_id === activeEvent)} back={() => setView('home')} /> : <StudentHome session={sessionToken} refresh={refreshWorkspace} user={user} events={store.events.filter(e => studentRegs.some(r => r.event_id === e.id))} regs={studentRegs} select={(id: string) => { setActiveEvent(id); setView('event') }} store={store} />}
+      {!user ? <Landing loginError={loginError} enterAs={() => void withLoading('กำลังตรวจสอบบัญชีผู้ใช้…', enterAs)} saving={saving || Boolean(loadingMessage)} /> : view === 'scanner' && user.role !== 'STUDENT' ? <ScannerView token={sessionToken} user={user} event={currentEvent} events={store.events} activeEvent={activeEvent} setActiveEvent={setActiveEvent} scannerOn={scannerOn} swap={()=>void withLoading('กำลังเปลี่ยนกล้อง…',async()=>{await stopScanner();await startScanner(true)})} scannerLocked={scannerLocked} toggleScannerLock={() => setScannerLocked(value => !value)} startScanner={() => void withLoading('กำลังเปิดกล้อง…', startScanner)} stopScanner={() => void withLoading('กำลังปิดกล้อง…', stopScanner)} deviceMode={deviceMode} scanMode={setScanMode} scanInput={scanInput} setScanInput={setScanInput} scanPayload={async (raw: string) => { await withLoading('กำลังตรวจสอบ QR…', () => scanPayload(raw)); }} scanMessage={scanMessage} flash={flash} attendance={attendance} registered={registered} reserveLeft={reserveLeft} openWalkin={() => setModal('walkin')} /> : view === 'admin' && user.role === 'ADMIN' ? <AdminView isImportingRef={isImportingRef} deleteBatch={(kind, values) => withLoading('กำลังลบรายการ…', () => deleteBatch(kind, values))} sessionToken={sessionToken} store={store} academicCatalog={academicCatalog} manageAcademicCatalog={(...args) => withLoading('กำลังบันทึกคณะและสาขา…', () => manageAcademicCatalog(...args))} selectedEvent={selected} selectedEventId={selectedEvent} setSelectedEvent={setSelectedEvent} openCreate={() => setModal('event')} openCodes={() => setModal('codes')} openStaff={() => setModal('staff')} editUser={(target: User) => { setEditingUser(target); setEditingFaculty(target.faculty); setEditingMajor(target.major); setModal('editUser') }} deleteUser={(target: User) => void withLoading('กำลังลบบัญชีผู้ใช้…', () => deleteManagedUser(target))} deleteActivity={() => void withLoading('กำลังลบกิจกรรม…', deleteActivity)} deleteRegistration={(id: string) => void withLoading('กำลังนำรายชื่อออก…', () => deleteRegistration(id))} importError={importError} csvFile={csvFile} setCsvFile={setCsvFile} importCsv={roster => void withLoading('กำลังนำเข้ารายชื่อ…', () => importCsv(roster))} enrollRosterToEvent={() => withLoading('กำลังผูกรายชื่อเข้ากิจกรรม…', enrollRosterToEvent)} refreshWorkspace={refreshWorkspace} loadEventDashboard={loadEventDashboard} updateEvent={(patch: Partial<Event>) => withLoading('กำลังบันทึกการเปลี่ยนแปลง…', () => updateSelectedEvent(patch))} /> : (view==='qr'||view==='codes')&&user.role==='STUDENT'?<StudentWallet session={sessionToken} year={user.study_year} mode={view} events={store.events} regs={studentRegs} select={id=>{setActiveEvent(id);setView('event');window.scrollTo(0,0)}}/> : view === 'studentStats' && user.role === 'STUDENT' ? <StudentStatsView user={user} events={store.events.filter(e => studentRegs.some(r => r.event_id === e.id))} regs={studentRegs} /> : view === 'event' && user.role === 'STUDENT' ? <EventDetail session={sessionToken} event={store.events.find(e => e.id === activeEvent) || currentEvent} user={user} registration={studentRegs.find(r => r.event_id === activeEvent)} back={() => setView('home')} /> : view==='activities'&&user.role==='STUDENT'?<OpenEvents token={sessionToken} refresh={refreshWorkspace} events={store.events} select={id=>{setActiveEvent(id);setView('event')}}/> : <StudentHome session={sessionToken} refresh={refreshWorkspace} user={user} events={store.events.filter(e => studentRegs.some(r => r.event_id === e.id))} regs={studentRegs} select={(id: string) => { setActiveEvent(id); setView('event') }} store={store} />}
     </div>
     {user && <div className="mx-auto mt-10 flex max-w-[1440px] items-center justify-between border-t border-slate-200/70 px-2 py-4 text-sm text-slate-500"><span>© 2026 ARU Student Organization · ระบบลงทะเบียนกิจกรรม</span><span className="hidden items-center gap-1 sm:flex"><ShieldCheck size={12} />ข้อมูลกิจกรรมอัปเดตแบบเรียลไทม์</span></div>}
     {modal === 'walkin' && <Modal submitLabel="บันทึกรายชื่อหน้างาน" title="ลงทะเบียนหน้างาน" subtitle="เพิ่มนักศึกษาและผูกสิทธิ์กิจกรรม" close={() => setModal(null)}><form id="staff-admin-form" onSubmit={e => void withLoading('กำลังบันทึกรายชื่อ…', () => addWalkin(e))} className="space-y-4"><div className="grid gap-3 sm:grid-cols-2"><Field label="รหัสนักศึกษา" name="student_id" required placeholder="เช่น 69123456" /><label className="text-sm">คำนำหน้า<select name="prefix" required defaultValue="" className="mt-1 block h-11 w-full rounded-xl border px-3"><option value="">เลือกคำนำหน้า</option><option>นาย</option><option>นางสาว</option></select></label><Field label="ชื่อ–นามสกุล" name="full_name" required placeholder="ชื่อ นามสกุล" /><label className="block text-sm font-semibold text-slate-600">คณะ<select name="faculty" value={walkinFaculty} required onChange={e => { setWalkinFaculty(e.target.value); setWalkinMajor('') }} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800"><option value="">เลือกคณะ</option>{academicCatalog.map(faculty => <option key={faculty.id} value={faculty.name}>{faculty.name}</option>)}</select></label><label className="block text-sm font-semibold text-slate-600">สาขาวิชา<select name="major" value={walkinMajor} required disabled={!walkinFaculty} onChange={e => setWalkinMajor(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800 disabled:opacity-50"><option value="">เลือกสาขา</option>{(academicCatalog.find(faculty => faculty.name === walkinFaculty)?.majors || []).map(major => <option key={major.id} value={major.name}>{major.name}</option>)}</select></label><label className="block text-sm font-semibold text-slate-600">ชั้นปีที่กำลังศึกษา<select name="study_year" value={walkinStudyYear} onChange={e => setWalkinStudyYear(Number(e.target.value))} required className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800">{Array.from({ length: 8 }, (_, i) => i + 1).map(year => <option key={year} value={year}>ปี {year}</option>)}</select></label><label className="text-sm">หมู่เรียน<select name="class_group" required defaultValue="" className="mt-1 block h-11 w-full rounded-xl border px-3"><option value="">เลือกหมู่เรียน</option>{[1, 2, 3, 4].map(n => <option key={n}>{n}</option>)}</select></label><BirthDateField /><Field label="เบอร์โทรศัพท์" name="phone" placeholder="08X-XXX-XXXX" /></div><div className={cx('flex items-center justify-between rounded-2xl px-4 py-3 text-xs', reserveLeft ? 'bg-amber-50 text-amber-900' : 'bg-rose-50 text-rose-700')}><span className="flex items-center gap-2"><Ticket size={15} />Passcode สำรองคงเหลือ</span><b>{reserveLeft} รหัส</b></div><p className="text-center text-sm leading-5 text-slate-500">ผู้มีสิทธิ์ตามการตั้งค่ากิจกรรมจะได้รับ Passcode หลังสแกนออก</p></form></Modal>}
@@ -1113,6 +1117,32 @@ function StudentPassCard({ user, events, regs }: { user: User; events: Event[]; 
   );
 }
 
+function StudentWallet({mode,events,regs,select,session,year}:{session:string;year:number;mode:'qr'|'codes';events:Event[];regs:Registration[];select:(id:string)=>void}){
+  const rows=regs.flatMap(r=>{
+    const event=events.find(e=>e.id===r.event_id);
+    if(!event||r.passcode_forfeited)return [];
+    if(mode==='codes'?r.status!=='COMPLETED'||!(r.passcode_eligible??year>1)||!r.passcode:event.status!=='ACTIVE'||r.status==='COMPLETED'||(r.status==='ATTENDING'&&r.checkout_closed))return [];
+    return [{event,r}];
+  });
+  return <section className="bento p-4 space-y-3">
+    <h2 className="text-lg font-bold">{mode==='qr'?'บัตรเข้าร่วมกิจกรรม':'Passcode ของฉัน'}</h2>
+    {!rows.length&&<p>ยังไม่มี{mode==='qr'?'บัตรที่เปิดให้สแกน':'รหัสที่ได้รับ'}สำหรับกิจกรรมทั่วไป</p>}
+    {mode==='qr'&&rows.length===1&&session&&<div className="mx-auto max-w-sm text-center">
+      <h3 className="font-bold">{rows[0].event.title}</h3>
+      <StudentQr key={rows[0].event.id+session+rows[0].r.status} session={session} eventId={rows[0].event.id}/>
+    </div>}
+    {rows.map(({event,r})=>mode==='codes'?
+      <LatestPasscode key={event.id} eventTitle={event.title} passcode={r.passcode} checkoutAt={r.checkout_at} openEvent={()=>select(event.id)}/>:
+      <button key={event.id} className="action-primary w-full" onClick={()=>select(event.id)}><QrCode/>{event.title} · {r.status==='ATTENDING'?'สแกนออก':'สแกนเข้า'}</button>)}
+  </section>
+}
+function Timeline({reg,year}:{reg:Registration;year:number}){
+  const done=reg.status==='COMPLETED';
+  const missed=reg.passcode_forfeited||reg.checkout_closed&&!done&&reg.status==='ATTENDING';
+  const steps:[string,boolean][]=[['ลงทะเบียน',true],['สแกนเข้า',done||reg.status==='ATTENDING'],[missed?'ไม่สแกนออก':'สแกนออก',done]];
+  if((reg.passcode_eligible??year>1)&&!missed)steps.push(['รับรหัส',done&&!!reg.passcode]);
+  return <ol className="ep-timeline">{steps.map(([label,ok])=><li key={label} data-done={ok}>{ok?<CheckCircle2 size={17}/>:<Clock3 size={17}/>} {label}</li>)}</ol>
+}
 function StudentHome({ user, events, regs, select, store, session, refresh }: { session: string; refresh: () => Promise<void>; user: User; events: Event[]; regs: Registration[]; select: (id: string) => void; store: Store }) {
   // Include closed events; select the latest checkout, not the latest nonempty code.
   const latestCheckout = regs.filter(reg => reg.user_id === user.id && reg.status === 'COMPLETED' && (reg.passcode_eligible ?? user.study_year > 1))
@@ -1131,8 +1161,10 @@ function StudentHome({ user, events, regs, select, store, session, refresh }: { 
     const canScan = event.status === 'ACTIVE' && !done && !registration.passcode_forfeited && !(registration.checkout_closed && registration.status === 'ATTENDING');
     const action = done ? 'ดูผลการเข้าร่วม' : !canScan ? 'ดูรายละเอียดกิจกรรม' : attending ? 'เปิด QR สแกนออก' : 'เปิด QR สแกนเข้า';
     return <article key={event.id} className={cx('student-event-card', attending && 'student-event-card-current')}>
+      <div className="ep-preview" style={{backgroundImage:bannerBackground(event.banner_url)||'url(/event-track.svg)'}}/>
       <div className="flex flex-wrap items-center gap-2"><StatusPill status={registration.status} forfeited={registration.passcode_forfeited} closed={registration.checkout_closed} />{canScan && <span className="text-sm font-medium text-emerald-700">เปิดรอบสแกน</span>}</div>
       <h3 className="mt-3 text-lg font-bold text-slate-900">{event.title}</h3>
+      <Timeline reg={registration} year={user.study_year}/>
       {!done ? <LiveAdmissionCount eventId={event.id} /> : session && <Survey token={session} eventId={event.id} />}
       <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600"><span className="inline-flex items-center gap-2"><MapPin size={16} />{event.location}</span><span className="inline-flex items-center gap-2"><Clock3 size={16} />{event.activity_hours} ชั่วโมงกิจกรรม</span></div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 pt-4">
@@ -1143,7 +1175,7 @@ function StudentHome({ user, events, regs, select, store, session, refresh }: { 
   }
   return <div className="student-home space-y-5">
     <header className="flex flex-wrap items-end justify-between gap-3 px-1">
-      <div><p className="text-sm font-medium text-[#7c0a02]">ARU EVENT PASS</p><h1 className="mt-1 text-2xl font-extrabold text-slate-900 sm:text-3xl">กิจกรรมของฉัน</h1><p className="mt-2 text-base text-slate-600">พร้อมเข้างาน เปิด QR แล้วให้เจ้าหน้าที่สแกนได้เลย</p></div>
+      <div><p className="text-sm font-medium text-[#7c0a02]">ARU EVENT PASS</p><h1 className="mt-1 text-2xl font-extrabold text-slate-900 sm:text-3xl">กิจกรรมของฉัน</h1><p className="mt-2 text-base text-slate-600">เลือกกิจกรรมเพื่อเปิดบัตร QR</p></div>
       <span className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600">{formatThaiDate()}</span>
     </header>
     {latestCheckout && <LatestPasscode key={latestCheckout.event_id+':'+(latestCheckout.passcode || '')} eventTitle={latestEvent?.title || 'กิจกรรมที่สแกนออกล่าสุด'} passcode={latestCheckout.passcode} checkoutAt={latestCheckout.checkout_at} openEvent={()=>select(latestCheckout.event_id)}/>}
@@ -1172,7 +1204,7 @@ function StudentStatsView({ user, events, regs }: { user: User; events: Event[];
         <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-[.15em] text-slate-500">
           <span>{formatThaiDate()}</span>
           <span className="h-1 w-1 rounded-full bg-[#d4af37]" />
-          <span>Student Portal</span>
+          <span>สรุปกิจกรรม</span>
         </div>
         <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">ภาพรวมของฉัน</h1>
         <p className="mt-1 text-xs text-slate-500">สรุปกิจกรรมและข้อมูลชั้นปีของคุณ</p>
@@ -1460,7 +1492,7 @@ function EventDetail({ event, user, registration, back, session }: { session: st
   );
 }
 
-function ScanResultEffect({ message, flash }: { message: { ok: boolean; title: string; detail: string } | null; flash: string }) {
+function ScanResultEffect({ message, flash }: { message: { ok: boolean; duplicate?:boolean; title: string; detail: string } | null; flash: string }) {
   const [visible, setVisible] = useState(false);
   const [animationKey, setAnimationKey] = useState(0);
   useEffect(() => {
@@ -1474,14 +1506,14 @@ function ScanResultEffect({ message, flash }: { message: { ok: boolean; title: s
   const success = message.ok;
   return <div className="pointer-events-none absolute inset-0 z-[8] flex items-center justify-center px-5" aria-live="polite">
     <div key={animationKey} className={cx('scan-result-card w-full max-w-[280px] rounded-[26px] border px-6 py-5 text-center shadow-2xl backdrop-blur-xl', success ? 'border-emerald-200/30 bg-slate-950/85' : 'border-rose-200/30 bg-slate-950/85')}>
-      <div className={cx('scan-result-orbit mx-auto mb-3 flex h-[76px] w-[76px] items-center justify-center rounded-full', flash === 'checkout' ? 'text-amber-300' : success ? 'text-emerald-300' : 'text-rose-300')}>
+      <div className={cx('scan-result-orbit mx-auto mb-3 flex h-[76px] w-[76px] items-center justify-center rounded-full', message.duplicate ? 'text-amber-300' : flash === 'checkout' ? 'text-sky-300' : success ? 'text-emerald-300' : 'text-rose-300')}>
         <span className="scan-result-halo absolute h-[76px] w-[76px] rounded-full border" />
         <span className="scan-result-halo scan-result-halo-delay absolute h-[76px] w-[76px] rounded-full border" />
-        <span className={cx('relative flex h-14 w-14 items-center justify-center rounded-full', flash === 'checkout' ? 'bg-amber-300 text-amber-950' : success ? 'bg-emerald-300 text-emerald-950' : 'bg-rose-400 text-rose-950')}>
-          {success ? <Check size={30} strokeWidth={3} /> : <X size={28} strokeWidth={3} />}
+        <span className={cx('relative flex h-14 w-14 items-center justify-center rounded-full', message.duplicate?'bg-amber-300 text-amber-950':flash === 'checkout' ? 'bg-sky-300 text-sky-950' : success ? 'bg-emerald-300 text-emerald-950' : 'bg-rose-400 text-rose-950')}>
+          {message.duplicate?<TriangleAlert size={28}/>:success ? <Check size={30} strokeWidth={3} /> : <X size={28} strokeWidth={3} />}
         </span>
       </div>
-      <span className={cx('inline-flex items-center gap-1 text-sm font-extrabold uppercase tracking-[.2em]', flash === 'checkout' ? 'text-amber-300' : success ? 'text-emerald-300' : 'text-rose-300')}><CheckCircle2 size={12} />{flash === 'checkout' ? 'CHECK-OUT' : success ? 'CHECK-IN COMPLETE' : 'SCAN ERROR'}</span>
+      <span className={cx('inline-flex items-center gap-1 text-sm font-extrabold uppercase tracking-[.2em]', message.duplicate ? 'text-amber-300' : flash === 'checkout' ? 'text-sky-300' : success ? 'text-emerald-300' : 'text-rose-300')}>{message.duplicate?'สแกนซ้ำ':flash === 'checkout' ? 'สแกนออกสำเร็จ' : success ? 'สแกนเข้าสำเร็จ' : 'สแกนไม่ผ่าน'}</span>
       <b className="mt-1 block truncate text-base font-extrabold text-white">{message.title}</b>
       <span className="mt-1 block break-words text-sm text-slate-200">{message.detail}</span>
     </div>
@@ -1489,11 +1521,11 @@ function ScanResultEffect({ message, flash }: { message: { ok: boolean; title: s
   </div>;
 }
 
-function ScannerView({ token, user, event, events, activeEvent, setActiveEvent, scannerOn, startScanner, stopScanner, deviceMode, scanMode, scanInput, setScanInput, scanPayload, scanMessage, flash, attendance, registered, reserveLeft, openWalkin, scannerLocked, toggleScannerLock }: { token: string; user: User; event: Event; events: Event[]; activeEvent: string; setActiveEvent: (id: string) => void; scannerOn: boolean; startScanner: () => void; stopScanner: () => void; deviceMode: Event['scan_mode']; scanMode: (mode: Event['scan_mode']) => void; scanInput: string; setScanInput: (s: string) => void; scanPayload: (s: string) => Promise<void>; scanMessage: { ok: boolean; title: string; detail: string } | null; flash: string; attendance: number; registered: number; reserveLeft: number; openWalkin: () => void; scannerLocked: boolean; toggleScannerLock: () => void }) {
+function ScannerView({ swap, token, user, event, events, activeEvent, setActiveEvent, scannerOn, startScanner, stopScanner, deviceMode, scanMode, scanInput, setScanInput, scanPayload, scanMessage, flash, attendance, registered, reserveLeft, openWalkin, scannerLocked, toggleScannerLock }: { token: string; user: User; event: Event; events: Event[]; activeEvent: string; setActiveEvent: (id: string) => void; scannerOn: boolean; startScanner: () => void; stopScanner: () => void; deviceMode: Event['scan_mode']; scanMode: (mode: Event['scan_mode']) => void; scanInput: string; setScanInput: (s: string) => void; scanPayload: (s: string) => Promise<void>; scanMessage: { ok: boolean; duplicate?:boolean; title: string; detail: string } | null; flash: string; attendance: number; registered: number; reserveLeft: number; openWalkin: () => void; scannerLocked: boolean; toggleScannerLock: () => void; swap:()=>void }) {
   const pct = registered ? Math.round(attendance / registered * 100) : 0;
   return <div className={cx('staff-workspace space-y-5 rounded-[30px] p-1 transition', flash === 'success' ? 'scanner-flash-success' : flash === 'checkout' ? 'scanner-flash-checkout' : flash === 'error' ? 'scanner-flash-error' : '')}>
     {/* Scanner Header Bar */}
-    <div className="flex flex-wrap items-end justify-between gap-3 px-2">
+    <div className="ep-staff-header flex flex-wrap items-end justify-between gap-3 px-2">
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">จุดสแกนหน้างาน</h1>
       </div>
@@ -1601,8 +1633,9 @@ function ScannerView({ token, user, event, events, activeEvent, setActiveEvent, 
           {scannerOn && <div className="pointer-events-none absolute left-1/2 top-1/2 z-[2] h-56 w-56 -translate-x-1/2 -translate-y-1/2 rounded-[28px] border-2 border-amber-300/80" />}
           <ScanResultEffect message={scanMessage} flash={flash} />
         </div>
+        {scannerOn&&<CameraTools reader="aru-reader" swap={swap}/>}
         <div role="status" aria-live="polite" aria-atomic="true" className={cx('mt-3 rounded-xl border px-4 py-3',
-          !scanMessage ? 'border-slate-200 bg-slate-50' : scanMessage.ok ? 'border-emerald-200 bg-emerald-50' : 'border-rose-200 bg-rose-50')}>
+          !scanMessage ? 'border-slate-200 bg-slate-50' : scanMessage.duplicate?'border-amber-300 bg-amber-50':scanMessage.ok ? 'border-emerald-200 bg-emerald-50' : 'border-rose-200 bg-rose-50')}>
           <p className="text-xs font-semibold text-slate-600">สถานะเครื่องสแกน</p>
           <p className="mt-1 break-words text-base font-bold text-slate-900">{scanMessage?.title || 'รอเปิดกล้อง'}</p>
           {scanMessage && <p className="mt-1 break-words text-sm text-slate-700">{scanMessage.detail}</p>}
@@ -1755,7 +1788,7 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
   const removePasscodes = useCallback((values: string[]) => deleteBatch('codes', values), [deleteBatch]);
   const [managementPanel, setManagementPanel] = useState<'registration' | 'passcodes' | 'settings' | null>(null);
   useEffect(() => setManagementPanel(null), [selectedEventId]);
-  const [adminTab, setAdminTab] = useState<'dashboard' | 'events' | 'report' | 'users' | 'catalog' | 'all'>('dashboard');
+  const [adminTab, setAdminTab] = useState<'multi'|'dashboard' | 'events' | 'report' | 'users' | 'catalog' | 'all'>('dashboard');
   const [redirectDraft, setRedirectDraft] = useState(selectedEvent.redirect_url_year1);
   const [bannerDraft, setBannerDraft] = useState(selectedEvent.banner_url || '');
   const [dashboardRows, setDashboardRows] = useState<EventDashboardRow[]>([]);
@@ -1894,6 +1927,11 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
     }
     const rows = allRegistered ? population : population.filter(row => (reportStudyYear === 'ALL' || String(row.person.study_year) === reportStudyYear) && (reportFaculty === 'ALL' || row.person.faculty === reportFaculty) && (reportMajor === 'ALL' || row.person.major === reportMajor) && (reportClassGroup === 'ALL' || row.person.class_group === reportClassGroup) && (reportStatus === 'ALL' || (reportStatus === 'ATTENDED' && row.reg.status !== 'REGISTERED') || (reportStatus === 'NO_CHECKIN' && row.reg.status === 'REGISTERED') || (reportStatus === 'NO_CHECKOUT' && row.reg.status === 'ATTENDING'))); const csvRows = [['รหัสนักศึกษา', 'ชื่อ-นามสกุล', 'ชั้นปี', 'คณะ', 'สาขาวิชา', 'หมู่เรียน', 'เบอร์โทรศัพท์', 'สถานะ', 'เวลาเช็กอิน', 'ผู้เช็กอิน', 'เวลาเช็กเอาต์', 'สตาฟเช็กเอาต์'], ...rows.map(({ reg, person }) => [person.student_id, person.full_name, person.study_year, person.faculty, person.major, person.class_group, person.phone || '', attendanceLabel(reg), reg.checkin_at || '', reg.checkin_station ? 'เครื่องลงทะเบียน iPad' : reg.checkin_staff_name || store.users.find(u => u.id === reg.checked_in_by)?.full_name || '', reg.checkout_at || '', reg.checkout_staff_name || store.users.find(u => u.id === reg.checked_out_by)?.full_name || ''])]; const quote = (value: string | number) => { const text = String(value); return '"' + (/^[=+@\-\t\r\n]/.test(text) ? "'" : '') + text.replace(/"/g, '""') + '"'; }; const csv = '\uFEFF' + csvRows.map(row => row.map(quote).join(',')).join('\r\n'); const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); const link = document.createElement('a'); link.href = url; link.download = 'aru-attendance-' + (allRegistered ? 'registered-all' : reportStatus.toLowerCase()) + '-' + selectedEventId + '.csv'; link.click(); URL.revokeObjectURL(url);
   }
+  const eventCodes=store.codes.filter(c=>c.event_id===selectedEventId);
+  const adminVisits=useMemo(()=>{
+    const faculty=new Map(store.users.map(u=>[u.id,u.faculty]));
+    return store.regs.filter(r=>r.event_id===selectedEventId).map(r=>({time:r.checkin_at,faculty:faculty.get(r.user_id)}));
+  },[store.regs,store.users,selectedEventId]);
   return <div className="admin-workspace min-w-0 space-y-6">
     {correction && <Modal title="แก้สถานะเข้าร่วมกิจกรรม" subtitle={correction.name} close={() => { if (!correcting) setCorrection(null); }}>
       <form onSubmit={saveCorrection} className="space-y-4">
@@ -1912,16 +1950,16 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
     {/* Header Section */}
     <div className="flex flex-wrap items-end justify-between gap-3 px-2">
       <div>
-        <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">พื้นที่ผู้ดูแลระบบ</h1>
+        <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">{adminTab==='multi'?'จัดการกิจกรรมหลายวัน':'พื้นที่ผู้ดูแลระบบ'}</h1>
       </div>
-      <div className="flex min-w-0 flex-wrap gap-2">
+      <div hidden={adminTab==='multi'} className={adminTab==='multi'?'hidden':'flex min-w-0 flex-wrap gap-2'}>
         <button onClick={openStaff} className="flex items-center gap-2 rounded-full border border-slate-200 bg-white min-h-11 px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:border-[#7c0a02] hover:text-[#7c0a02]">
           <Users size={14} />
           เพิ่มผู้ใช้
         </button>
         <button onClick={openCreate} className="flex items-center gap-2 rounded-full bg-gradient-to-r from-[#7c0a02] to-[#a31508] min-h-11 px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-rose-900/20 transition hover:shadow-lg">
           <Plus size={14} />
-          สร้างกิจกรรมใหม่
+          สร้างกิจกรรมทั่วไป
         </button>
       </div>
     </div>
@@ -1929,7 +1967,8 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
     <nav aria-label="เมนูผู้ดูแลระบบ" className="grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm sm:grid-cols-3 xl:grid-cols-6">
       {([
         ['dashboard', 'ภาพรวม', Activity],
-        ['events', 'จัดการกิจกรรม', BookOpen],
+        ['events', 'กิจกรรมทั่วไป', BookOpen],
+        ['multi','หลายวันและกีฬา',Trophy],
         ['report', 'รายงานผู้เข้าร่วม', FileSpreadsheet],
         ['users', 'บัญชีผู้ใช้', Users],
         ['catalog', 'คณะและสาขา', Building2],
@@ -1942,7 +1981,8 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
         </button>
       ))}
     </nav>
-    {adminTab !== 'users' && adminTab !== 'catalog' && (
+    {adminTab==='multi'&&<Meets role="ADMIN" token={sessionToken} stop={()=>{}}/>}
+    {adminTab !== 'multi' && adminTab !== 'users' && adminTab !== 'catalog' && (
       <label className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm font-bold text-slate-700 sm:flex-row sm:items-center sm:gap-5">
         กิจกรรมที่เลือก
         <select value={selectedEventId} onChange={e => setSelectedEvent(e.target.value)} disabled={!store.events.length}
@@ -1993,6 +2033,8 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
           <DashboardCount icon={<Users size={18} />} label="แอดมินออนไลน์" value={systemOnline.admins} tone="text-emerald-700 bg-emerald-50" />
         </div> : <p role="status" className="mt-3 text-sm text-slate-500">{presenceError ? 'โหลดจำนวนออนไลน์ไม่สำเร็จ กำลังรออัปเดตใหม่' : 'กำลังโหลดจำนวนออนไลน์…'}</p>}
       </section>
+      <Analytics total={regs.length} entered={regs.filter(r=>r.status!=='REGISTERED').length} complete={completed}
+        visits={adminVisits} codes={eventCodes.length} issued={eventCodes.filter(c=>!!c.assigned_to).length}/>
       <EventMonitor key={selectedEventId} token={sessionToken} eventId={selectedEventId} event={selectedEvent} />
       <section className="bento p-5 sm:p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">

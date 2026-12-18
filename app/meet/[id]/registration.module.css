@@ -1,17 +1,96 @@
-.wrap{max-width:850px;margin:auto;padding:0 14px 80px;overflow-wrap:anywhere;color:#222d44}
-.wrap>header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:20px 4px;font-size:.88rem}
-.wrap a{font-weight:800;color:#821729}
-.hero{background:#630c20 center/cover;color:white;border-radius:24px;padding:clamp(22px,5vw,48px);margin-bottom:16px;box-shadow:0 12px 32px #62132722}
-.hero strong{font-size:.85rem;color:#ffe098}
-.hero h1{font-size:clamp(1.7rem,5vw,2.7rem);font-weight:800;line-height:1.3;margin:14px 0}
-.intro{white-space:pre-wrap;padding:12px 8px 24px}
-.wrap .login{display:grid;gap:12px;grid-template-columns:1fr 1fr auto;align-items:end;margin:0 0 24px;background:#fffaf5}
-.login h2,.login small{grid-column:1/-1}
-.login label{min-width:0}
-.wrap .login input{display:block;font-size:16px;width:100%;margin:4px 0 0}
-.seats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:10px;margin-top:12px}
-.seats div{background:#f6f7fa;padding:12px;border-radius:12px;font-size:.9rem}
-.seats progress{display:block;width:100%;height:9px;accent-color:#981b32;margin:6px 0}
-.wrap :global(.meet .save){bottom:12px}
-.wrap :global(.meet .notice){top:8px}
-@media(max-width:640px){.wrap .login{grid-template-columns:1fr}.wrap :global(.choices button){flex:1 1 100%}}
+.wrap {
+  max-width: 1024px;
+  margin: auto;
+  padding: 0 clamp(10px, 3vw, 24px) 60px;
+  color: #222d44;
+  overflow-wrap: anywhere;
+}
+.wrap > header,
+.wrap > header a,
+.wrap > header button,
+.hero p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wrap > header {
+  justify-content: space-between;
+  padding: 14px 4px;
+  font-size: 0.91rem;
+}
+.wrap > header a {
+  color: #78162a;
+  font-weight: 800;
+}
+.wrap > header button {
+  background: white;
+  border-radius: 99px;
+  padding: 10px 14px;
+  min-height: 44px;
+  font-weight: 600;
+}
+.hero {
+  background: #630c20 center/cover;
+  color: white;
+  border-radius: 24px;
+  padding: clamp(20px, 4vw, 44px);
+  margin-bottom: 14px;
+  box-shadow: 0 12px 32px #62132720;
+}
+.hero strong {
+  display: inline-flex;
+  border: 1px solid #ffffff44;
+  background: #450a2170;
+  border-radius: 99px;
+  padding: 4px 12px;
+  font-size: 0.8rem;
+  color: #ffedb2;
+}
+.hero h1 {
+  font-size: clamp(1.65rem, 5vw, 2.7rem);
+  font-weight: 800;
+  line-height: 1.3;
+  margin: 12px 0;
+}
+.hero p {
+  font-size: 0.93rem;
+  margin-top: 4px;
+}
+.intro {
+  white-space: pre-wrap;
+  margin: 10px 0;
+  padding: 12px 18px;
+  background: white;
+  border-radius: 16px;
+}
+.intro summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.dialog {
+  width: min(92vw, 420px);
+  margin: auto;
+  border-radius: 24px;
+  padding: 8px;
+  box-shadow: 0 20px 60px #1115;
+}
+.dialog::backdrop {
+  background: #13122391;
+  backdrop-filter: blur(5px);
+}
+.wrap .login {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  border: none;
+  padding: 18px;
+}
+.wrap .login input {
+  margin-top: 5px;
+}
+.wrap :global(.meet .save) {
+  bottom: max(8px, env(safe-area-inset-bottom));
+}
+.wrap :global(.meet .notice) {
+  top: 8px;
+}

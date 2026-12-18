@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="360" viewBox="0 0 1000 360" fill="none">
+<defs>
+<linearGradient id="sky" x1="0" y1="320" x2="960" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#440b26"/><stop offset=".53" stop-color="#a11d3a"/><stop offset="1" stop-color="#ff8556"/></linearGradient>
+<linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffefa6"/><stop offset="1" stop-color="#ff914a"/></linearGradient>
+<pattern id="seats" width="9" height="7" patternUnits="userSpaceOnUse"><rect width="6" height="3" rx="1" fill="#fff2bd" opacity=".4"/></pattern>
+<g id="lamp"><path d="M1 68L3 0" stroke="#490e2a" stroke-width="4"/><rect x="-17" width="40" height="20" fill="#56142e"/><path d="M-14 6H20M-14 14H20" stroke="#ffe992" stroke-width="5" stroke-dasharray="5 2"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0H1000V360H0z"/>
+<circle cx="775" cy="151" r="111" fill="url(#sun)"/>
+<path d="M412 174L567 127 599 145 681 138 774 189 880 147 1000 128V239H412" fill="#a72b40"/>
+<path d="M520 198L656 181 697 175 733 183 775 177 824 166 864 182 924 127 946 141 1000 114V222H520" fill="#69122e"/>
+<g stroke="#fff8c6" stroke-width="3" stroke-linecap="round" opacity=".75"><path d="M811 78l8 4 9-6M832 91l6 3 7-5M629 54l7 4 8-6"/></g>
+<use href="#lamp" x="595" y="109"/><use href="#lamp" x="923" y="104"/>
+<path fill="#410f29" d="M0 155Q552 227 1000 158V301H0"/>
+<path fill="url(#seats)" d="M0 158Q552 230 1000 161V240H0"/>
+<path stroke="#ffae64" stroke-width="5" d="M0 155Q552 227 1000 158"/>
+<path fill="#dd683d" d="M0 213Q690 249 1000 210V360H0"/>
+<path d="M1000 242Q639 182 96 318L20 360H1000" fill="#a21336"/>
+<g stroke="#ffbb77" stroke-width="3"><path d="M1000 245C610 189 201 279 79 360"/><path d="M1000 252C640 201 305 281 210 360"/><path d="M1000 263C685 219 401 272 349 360"/><path d="M1000 279C743 241 502 274 502 360"/><path d="M1000 306C820 272 649 296 666 360"/></g>
+<path d="M785 360C788 311 916 314 1000 338V360" fill="#ffa455"/>
+<g fill="#3d122b" transform="translate(685 72) rotate(6)">
+<circle cx="118" cy="25" r="12"/><path d="M105 35Q99 37 90 40L62 33 37 50 40 56 66 44 80 49 58 81 28 105 4 90 -10 96 25 121 34 120 65 98 96 100 80 140 101 150 103 145 93 137 115 97Q117 87 104 85L82 79 101 55 119 75 145 54 140 49 120 61Z"/>
+<path d="M84 49L99 42 105 45 83 76 69 74Z" fill="#ffd984"/>
+</g></svg>
