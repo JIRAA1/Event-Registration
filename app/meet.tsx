@@ -27,6 +27,8 @@ import {
   CheckCircle2,
   XCircle,
   AlertTriangle,
+  Trash2,
+  RotateCcw,
 } from 'lucide-react';
 import { Analytics, Metrics, ScanCounts } from './visuals';
 
@@ -83,7 +85,8 @@ export type Meet = {
   days: Day[];
 };
 type Params = Record<string, unknown>;
-type Run = (action: string, p?: Params) => Promise<boolean>;
+type RemovedMeet = { id: string; title: string; deleted: string };
+type Run = (action: string, p?: Params, onError?: (message: string) => void) => Promise<boolean>;
 type Props = { token: string; role: string; event: Meet; run: Run; now: number; reload: () => void };
 const local = (t: string | number) => new Date(+new Date(t) + 25200000).toISOString().slice(0, 16);
 const iso = (s: string) => new Date(s + ':00+07:00').toISOString();
@@ -168,6 +171,7 @@ export default function Meets({
   stop: () => void;
 }) {
   const [ticket, showTicket] = useState('');
+  const [trash, setTrash] = useState<RemovedMeet[]>([]);
   const [events, setEvents] = useState<Meet[]>([]),
     [now, setTime] = useState(Date.now),
     [id, select] = useState(''),
@@ -190,6 +194,7 @@ export default function Meets({
         }
         initial.current = false;
         setEvents(r.events);
+        setTrash(r.trash ?? []);
         setTime(ms(r.time));
         fail('');
       }
@@ -206,15 +211,16 @@ export default function Meets({
   useInterval(reload, 30000);
   const admin = role === 'ADMIN',
     event = events.find((e) => e.id === id);
-  const run: Run = async (action, p = {}) => {
+  const run: Run = async (action, p = {}, onError) => {
     if (busy) return false;
     wait(true);
     tell('');
     try {
       // A draft gets its UUID from PostgreSQL. An empty string cannot be cast to uuid.
-      if (action !== 'create' && !id) throw Error('กรุณาเลือกกิจกรรมก่อนบันทึก');
+      const target = action === 'restore' ? String(p.event || '') : id;
+      if (action !== 'create' && !target) throw Error('กรุณาเลือกกิจกรรมก่อนบันทึก');
       const { cover, ...payload } = p;
-      const result = await api(token, action, action === 'create' ? payload : { ...p, event: id });
+      const result = await api(token, action, action === 'create' ? payload : { ...p, event: target });
       let missingCover = false;
       if (action === 'create' && cover) {
         try {
@@ -224,6 +230,15 @@ export default function Meets({
         }
       }
       await reload();
+      if (action === 'trash' || action === 'restore') {
+        select(action === 'restore' ? target : '');
+        tell(
+          action === 'restore'
+            ? 'กู้คืนเป็นฉบับร่างแล้ว ตรวจสอบข้อมูลก่อนเผยแพร่อีกครั้ง'
+            : 'ย้ายกิจกรรมไปถังขยะแล้ว กู้คืนได้จากถังขยะ',
+        );
+        return true;
+      }
       if (action === 'create') {
         create(false);
         select(result.id);
@@ -237,7 +252,7 @@ export default function Meets({
       );
       return true;
     } catch (err) {
-      tell(message(err));
+      (onError ?? tell)(message(err));
       return false;
     } finally {
       wait(false);
@@ -321,6 +336,44 @@ export default function Meets({
         </div>
       )}
       <fieldset disabled={busy}>
+        {admin && !add && (
+          <details className="meet-trash">
+            <summary>
+              <Trash2 size={17} /> ถังขยะ ({trash.length})
+            </summary>
+            <small>
+              {trash.length
+                ? 'กู้คืนแล้วต้องเผยแพร่อีกครั้ง จึงจะเปิดลิงก์และสแกนได้'
+                : 'ยังไม่มีกิจกรรมในถังขยะ'}
+            </small>
+            <a
+              className="text-sm font-bold text-rose-900 underline"
+              href="/guide#remove"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              วิธีลบและกู้คืนกิจกรรม
+            </a>
+            {trash.map((record) => (
+              <div className="meet-removed" key={record.id}>
+                <div>
+                  <b>{record.title}</b>
+                  <small>ลบเมื่อ {time(record.deleted)}</small>
+                </div>
+                <button
+                  type="button"
+                  className="light"
+                  onClick={() => {
+                    if (confirm('กู้คืน “' + record.title + '” เป็นฉบับร่างพร้อมข้อมูลเดิมหรือไม่?'))
+                      void run('restore', { event: record.id, title: record.title });
+                  }}
+                >
+                  <RotateCcw size={16} /> กู้คืน
+                </button>
+              </div>
+            ))}
+          </details>
+        )}
         {add && <Editor run={run} />}
         {!add &&
           [...events]
@@ -1322,6 +1375,63 @@ function Assign({ d, run }: Pick<Props, 'run'> & { d: Day }) {
   );
 }
 
+function MoveToTrash({ event, data, run }: { event: Meet; data: Summary; run: Run }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [typed, setTyped] = useState('');
+  const [error, fail] = useState('');
+  const active = data.entries.filter((row) => row.state !== 'CANCEL');
+  const issued = data.codes.reduce((n, pool) => n + pool.issued, 0);
+  const matches = typed.trim() === event.title.trim();
+  return (
+    <>
+      <button
+        type="button"
+        className="meet-remove"
+        onClick={() => {
+          setTyped('');
+          fail('');
+          dialog.current?.showModal();
+        }}
+      >
+        <Trash2 size={16} /> ลบกิจกรรม
+      </button>
+      <dialog ref={dialog} aria-labelledby="meet-trash-heading" aria-describedby="meet-trash-note">
+        <form
+          onSubmit={async (eventForm) => {
+            eventForm.preventDefault();
+            if (matches && (await run('trash', { title: event.title }, fail))) dialog.current?.close();
+          }}
+        >
+          <h3 id="meet-trash-heading">
+            <Trash2 size={20} /> ย้ายกิจกรรมไปถังขยะ?
+          </h3>
+          <p className="meet-remove-title">{event.title}</p>
+          <small>
+            {event.days.length} วัน · ผู้สมัครรวมทุกวัน {active.length} รายการ · แจก Passcode แล้ว {issued} รหัส
+          </small>
+          <p id="meet-trash-note">
+            ลิงก์สมัครและการสแกนจะหยุดทุกวัน นักศึกษาจะดูรหัสของงานนี้ไม่ได้จนกว่าจะกู้คืนและเผยแพร่อีกครั้ง
+            รายชื่อ ประวัติสแกน และรหัสยังอยู่ครบ
+          </p>
+          <label>
+            พิมพ์ชื่อกิจกรรมเพื่อยืนยัน
+            <input required autoComplete="off" value={typed} onChange={(ev) => setTyped(ev.target.value)} />
+          </label>
+          {error && <p role="alert">{error}</p>}
+          <div className="save">
+            <button type="button" className="light" onClick={() => dialog.current?.close()}>
+              ยกเลิก
+            </button>
+            <button type="submit" className="meet-confirm" disabled={!matches}>
+              ย้ายไปถังขยะ
+            </button>
+          </div>
+        </form>
+      </dialog>
+    </>
+  );
+}
+
 function Admin({ event: e, token, run, now }: Props) {
   const [panel, visit] = useState('ภาพรวม');
   const sections = [
@@ -1598,6 +1708,7 @@ function Admin({ event: e, token, run, now }: Props) {
         <button className="light" onClick={fetchData}>
           รีเฟรช
         </button>
+        <MoveToTrash event={e} data={data} run={run} />
       </nav>
       <div className="ep-panels" aria-label="จัดการกิจกรรมหลายวัน">
         {sections
@@ -1965,7 +2076,8 @@ function Admin({ event: e, token, run, now }: Props) {
         <div className="max-h-80 overflow-auto">
           {logs.map((x, i) => (
             <p key={i}>
-              {time(x.at)} · {x.actor} {x.student} {x.action} {x.detail}{' '}
+              {time(x.at)} · {x.actor} {x.student}{' '}
+              {x.action === 'trash' ? 'ย้ายไปถังขยะ' : x.action === 'restore' ? 'กู้คืน' : x.action} {x.detail}{' '}
               <b className="text-red-700">{x.alert}</b>
             </p>
           ))}

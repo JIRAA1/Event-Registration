@@ -471,7 +471,7 @@ function EventPass() {
     if (patch.banner_url !== undefined) setToast('บันทึกภาพแบนเนอร์แล้ว');
     if (detailsChanged) setToast('บันทึกข้อมูลกิจกรรมแล้ว');
   }
-  async function deleteActivity() { if (!selected) return; if (store.events.length <= 1) { setToast('ต้องมีอย่างน้อยหนึ่งกิจกรรมในระบบ'); return; } if (!window.confirm(`ยืนยันลบกิจกรรม “${selected.title}” และรายชื่อที่ผูกอยู่ทั้งหมดหรือไม่?`)) return; if (isSupabaseConfigured && supabase && /^[0-9a-f-]{36}$/i.test(selectedEvent)) { if (!sessionToken) { setToast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบแอดมินใหม่'); return; } const { data, error } = await supabase.rpc('admin_delete_event', { p_admin_token: sessionToken, p_event_id: selectedEvent }); if (error || !data?.success) { setToast(data?.message || error?.message || 'ลบกิจกรรมไม่สำเร็จ'); return; } } const events = store.events.filter(e => e.id !== selectedEvent), next = events[0]; save({ ...store, events, regs: store.regs.filter(r => r.event_id !== selectedEvent), codes: store.codes.filter(c => c.event_id !== selectedEvent) }); setSelectedEvent(next.id); setActiveEvent(next.id); setToast('ลบกิจกรรมแล้ว'); }
+  async function deleteActivity() { if (!selected) return; if (store.events.length <= 1) { setToast('ต้องมีอย่างน้อยหนึ่งกิจกรรมในระบบ'); return; } if (!window.confirm(`ยืนยันลบกิจกรรมทั่วไป “${selected.title}” และรายชื่อที่ผูกอยู่ทั้งหมดอย่างถาวรหรือไม่? กู้คืนจากถังขยะไม่ได้`)) return; if (isSupabaseConfigured && supabase && /^[0-9a-f-]{36}$/i.test(selectedEvent)) { if (!sessionToken) { setToast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบแอดมินใหม่'); return; } const { data, error } = await supabase.rpc('admin_delete_event', { p_admin_token: sessionToken, p_event_id: selectedEvent }); if (error || !data?.success) { setToast(data?.message || error?.message || 'ลบกิจกรรมไม่สำเร็จ'); return; } } const events = store.events.filter(e => e.id !== selectedEvent), next = events[0]; save({ ...store, events, regs: store.regs.filter(r => r.event_id !== selectedEvent), codes: store.codes.filter(c => c.event_id !== selectedEvent) }); setSelectedEvent(next.id); setActiveEvent(next.id); setToast('ลบกิจกรรมแล้ว'); }
   async function deleteRegistration(userId: string) {
     if (user?.role !== 'ADMIN') { setToast('รายการนี้สงวนสิทธิ์สำหรับแอดมิน'); return; }
     const person = store.users.find(u => u.id === userId);
@@ -760,6 +760,11 @@ function EventPass() {
               {mobileNav ? <X size={17} /> : <Menu size={17} />}
             </button>
 
+            {user.role !== 'ADMIN' && (
+              <a href="/guide" target="_blank" rel="noopener noreferrer" className="hidden xl:flex items-center justify-center rounded-full bg-slate-100 h-11 w-11 text-slate-700 hover:bg-amber-100" aria-label="คู่มือการใช้งาน" title="คู่มือการใช้งาน">
+                <BookOpen size={18} />
+              </a>
+            )}
             {/* Logout button */}
             <button
               onClick={() => void withLoading('กำลังออกจากระบบ…', logout)}
@@ -804,6 +809,7 @@ function EventPass() {
         </div>
 
         <div className="mt-3 grid gap-2">
+          <a href="/guide" target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center gap-2 rounded-2xl bg-slate-100 px-4 text-sm font-bold text-slate-700"><BookOpen size={16} /> คู่มือการใช้งาน</a>
           {user.role === 'STUDENT' && (
             <>
               <NavButton active={view === 'home'} icon={<LayoutDashboard size={16} />} theme="rose" onClick={() => { setView('home'); setMobileNav(false); }}>
@@ -1952,7 +1958,9 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
       <div>
         <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">{adminTab==='multi'?'จัดการกิจกรรมหลายวัน':'พื้นที่ผู้ดูแลระบบ'}</h1>
       </div>
-      <div hidden={adminTab==='multi'} className={adminTab==='multi'?'hidden':'flex min-w-0 flex-wrap gap-2'}>
+      <div className="flex min-w-0 flex-wrap gap-2">
+        <a href="/guide#admin" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-amber-50 px-4 py-2 text-sm font-bold text-amber-950 ring-1 ring-inset ring-amber-200 hover:bg-amber-100"><BookOpen size={16} /> คู่มือการใช้งาน</a>
+        {adminTab !== 'multi' && <>
         <button onClick={openStaff} className="flex items-center gap-2 rounded-full border border-slate-200 bg-white min-h-11 px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:border-[#7c0a02] hover:text-[#7c0a02]">
           <Users size={14} />
           เพิ่มผู้ใช้
@@ -1961,6 +1969,7 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
           <Plus size={14} />
           สร้างกิจกรรมทั่วไป
         </button>
+        </>}
       </div>
     </div>
 

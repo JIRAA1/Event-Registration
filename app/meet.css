@@ -176,3 +176,74 @@
     padding: 9px 10px;
   }
 }
+
+.meet .meet-trash {
+  background: #f8fafc;
+  padding: 7px 14px;
+}
+.meet .meet-trash summary {
+  color: #475569;
+  font-size: 0.92rem;
+  line-height: 2.5;
+}
+.meet .meet-trash summary svg {
+  display: inline;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+.meet-removed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  border-top: 1px solid #e2e8f0;
+}
+.meet button.meet-remove {
+  margin-left: auto;
+  background: #fff;
+  color: #b42339;
+  border: 1px solid #fecdd3;
+}
+.meet button.meet-remove:hover {
+  background: #fff1f2;
+}
+.meet dialog {
+  width: min(450px, calc(100vw - 24px));
+  max-height: 90dvh;
+  margin: auto;
+  background: white;
+  color: #334155;
+  border-radius: 22px;
+  box-shadow: 0 24px 80px #0f172a40;
+  overscroll-behavior: contain;
+}
+.meet dialog::backdrop {
+  background: #0f172aa8;
+}
+.meet dialog form:only-child {
+  padding: clamp(16px, 4vw, 26px);
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  border: 0;
+}
+.meet dialog form input {
+  margin-top: 6px;
+}
+.meet-remove-title {
+  font-weight: 700;
+  color: #0f172a;
+  overflow-wrap: anywhere;
+}
+.meet dialog .save {
+  position: static;
+  padding: 0;
+  margin-top: 4px;
+  background: none;
+  box-shadow: none;
+}
+.meet button.meet-confirm {
+  background: #b42339;
+}

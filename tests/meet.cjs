@@ -95,6 +95,37 @@ module.exports = async ({ db, call, ADMIN, STAFF, opts }) => {
     await assert.rejects(scan(club));
     assert.equal((await api(club, 'history', { day })).total, 1);
     assert.equal((await admin('report')).feedback.length, 1);
+    // Use the populated fixture so restoration must preserve attendance, feedback and issued codes.
+    const title = 'Sports';
+    const original = await admin('report');
+    await assert.rejects(api(student, 'trash', { title }), /เฉพาะผู้ดูแลระบบ/);
+    await assert.rejects(admin('trash', { title: 'Wrong' }), /ชื่อกิจกรรม/);
+    await admin('trash', { title });
+    const hidden = await admin('list');
+    assert.equal(hidden.events.some((item) => item.id === event), false);
+    assert.equal(hidden.trash.find((item) => item.id === event).title, title);
+    const studentView = await api(student, 'list');
+    assert.equal(studentView.events.some((item) => item.id === event), false);
+    assert.deepEqual(studentView.trash, []);
+    assert.equal(await info(), null);
+    assert.equal(await info(ADMIN), null);
+    await assert.rejects(admin('trash', { title }), /ถังขยะ/);
+    await assert.rejects(admin('settings', { published: true }), /ถังขยะ/);
+    await assert.rejects(admin('report'), /ถังขยะ/);
+    await assert.rejects(qr(), /ถังขยะ/);
+    await assert.rejects(post(student, 1), /ถังขยะ/);
+    assert.ok((await scan(ADMIN)).error);
+    await assert.rejects(api(student, 'restore', { title }), /เฉพาะผู้ดูแลระบบ/);
+    await admin('restore', { title });
+    await assert.rejects(admin('restore', { title }), /ถังขยะ/);
+    assert.equal((await info(ADMIN)).published, false);
+    assert.equal(await info(), null);
+    const restored = await admin('report');
+    for (const field of ['entries', 'feedback', 'codes']) assert.deepEqual(restored[field], original[field]);
+    for (const action of ['trash', 'restore']) assert.ok(restored.log.some((item) => item.action === action));
+    await admin('settings', { published: true });
+    assert.equal((await list(student))[0].mine.code, 'test-A');
+
     await sql(
       "insert into users(student_id,full_name,password_hash,enrollment_year,study_year) select 'm'||n,'synthetic','x',2569,2 from generate_series(1,3000)n",
     );
