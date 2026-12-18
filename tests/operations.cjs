@@ -74,6 +74,7 @@ async function test(){
  assert.equal((await call('ops_history',STAFF,event)).length,9);
  assert.equal((await call('ops_history',ADMIN,event)).length,0);
  console.log('PASS',result.attendance,result.feedback);
+ if(process.argv.includes('--meet'))await require('./meet.cjs')({db,call,ADMIN,STAFF,opts:{...opts,database:name}});
  }finally{await lab.end();await db.query('drop database '+name)}
  }finally{await db.end()}
 }

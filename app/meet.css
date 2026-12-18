@@ -1,0 +1,178 @@
+.meet {
+  min-width: 0;
+  border: 1px solid #ecdcd8;
+  background: white;
+  box-shadow: 0 6px 24px #45141508;
+  border-radius: 24px;
+  padding: clamp(14px, 3vw, 26px);
+  color: #1e293b;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.meet :is(header, nav, .choices, .save, .notice) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.meet :is(nav, .choices) {
+  justify-content: flex-start;
+  margin: 12px 0;
+}
+.meet h2,
+.meet h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  color: #7f1d1d;
+  font-size: 1.1rem;
+}
+.meet svg {
+  flex-shrink: 0;
+}
+.meet small {
+  display: block;
+  font-size: 0.85rem;
+  color: #526178;
+  font-weight: 500;
+  margin: 4px 0;
+}
+.meet :is(fieldset, form, article, details) {
+  min-width: 0;
+}
+.meet :is(article, details, form, .meet-item) {
+  margin-top: 12px;
+  border-radius: 16px;
+  border: 1px solid #e2e8f0;
+  padding: 14px;
+  background: #fff;
+}
+.meet summary {
+  cursor: pointer;
+  font-weight: 700;
+  min-height: 32px;
+}
+.meet button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #881921;
+  color: white;
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 0.9rem;
+  padding: 9px 14px;
+  min-height: 44px;
+  cursor: pointer;
+  max-width: 100%;
+}
+.meet button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+.meet button:is(.light, [aria-pressed='false']) {
+  background: #f1f5f9;
+  color: #334155;
+}
+.meet button.meet-title {
+  width: 100%;
+  background: #fff;
+  color: #651220;
+  justify-content: space-between;
+  text-align: left;
+  font-size: 1rem;
+  padding: 0;
+}
+.meet button.meet-title[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.meet .fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.meet :is(input:not([type='checkbox']), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  display: block;
+  min-height: 44px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: white;
+  color: #0f172a;
+  padding: 8px;
+  font-size: 16px;
+}
+.meet input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+  accent-color: #7f1d1d;
+  margin-right: 5px;
+}
+.meet label {
+  display: block;
+  font-size: 0.9rem;
+  min-width: 0;
+  font-weight: 600;
+}
+.meet :is(.notice, [role='alert'], .code, .save) {
+  padding: 12px;
+  background: #fff6db;
+  border-radius: 14px;
+  color: #7c3908;
+  margin: 10px 0;
+}
+.meet .code {
+  background: #d1fae5;
+  color: #064e3b;
+}
+.meet .notice,
+.meet .save {
+  position: sticky;
+  z-index: 15;
+  box-shadow: 0 3px 16px #33415514;
+}
+.meet .notice {
+  top: 98px;
+}
+.meet .save {
+  bottom: 96px;
+}
+.meet table {
+  width: 100%;
+  font-size: 0.9rem;
+  margin: 12px 0;
+}
+.meet td {
+  text-align: right;
+  padding: 8px 4px;
+  border-bottom: 1px solid #e2e8f0;
+}
+.meet td:first-child {
+  text-align: left;
+}
+.meet tr:first-child {
+  background: #f8fafc;
+  font-weight: bold;
+}
+.meet canvas {
+  max-width: 100%;
+  height: auto !important;
+}
+@media (max-width: 480px) {
+  .meet :is(article, details, form, .meet-item) {
+    padding: 9px;
+  }
+  .meet td {
+    font-size: 0.8rem;
+  }
+  .meet button {
+    padding: 9px 10px;
+  }
+}

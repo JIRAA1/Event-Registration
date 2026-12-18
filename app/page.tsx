@@ -1,6 +1,7 @@
 'use client';
 
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { QRCodeCanvas } from 'qrcode.react';
 import { getDeviceSecret } from '@/lib/device-identity';
 import { LocationAccess, useLocationAccess } from './location-access';
@@ -31,6 +32,8 @@ import { NetworkStatus, ScanHistory, Survey, Monitor as EventMonitor, localScanF
 import { bannerBackground, bannerWarning } from '@/lib/event-banner';
 import { soundEngine } from '@/lib/sound';
 import { ARU_CATALOG } from '@/lib/aru-catalog';
+
+const Meets = dynamic(() => import('./meet'));
 
 type Role = 'STUDENT' | 'STAFF' | 'ADMIN';
 type Status = 'REGISTERED' | 'ATTENDING' | 'COMPLETED';
@@ -836,6 +839,7 @@ function EventPass() {
       <button aria-expanded={mobileNav} aria-controls="mobile-menu" onClick={() => setMobileNav(v => !v)}><Users size={21} /><span>บัญชีและเมนู</span></button>
     </nav>}
     <div key={view} className="page-transition mx-auto mt-6 max-w-[1440px]">
+      {user && sessionToken && isSupabaseConfigured && !scannerOn && ['home','scanner','admin'].includes(view) && <Meets key={user.id} role={user.role} token={sessionToken} stop={() => void stopScanner()} />}
       {view === 'scanner' && user && user.role !== 'STUDENT' && isSupabaseConfigured && <LocationAccess gps={gps} />}
       {secureScan.confirmation}
       {view === 'scanner' && user?.role === 'ADMIN' && <label className="mx-auto mb-3 flex max-w-5xl items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm"><input type="checkbox" checked={recoveryScan} onChange={e => setRecoveryScan(e.target.checked)} className="h-5 w-5" />ยืนยันกลุ่มตกหล่น (หลังปิดรอบ · รับรหัสที่คืนมา · ต้องตรวจบัตรและระบุเหตุผล)</label>}

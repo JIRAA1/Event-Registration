@@ -1,0 +1,1625 @@
+'use client';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { QRCodeCanvas } from 'qrcode.react';
+import { CalendarDays, Trophy, ScanLine, ChevronRight } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { getDeviceSecret } from '@/lib/device-identity';
+import { soundEngine } from '@/lib/sound';
+import { LocationAccess, useLocationAccess } from './location-access';
+import type { Html5Qrcode } from 'html5-qrcode';
+import './meet.css';
+
+type Entry = {
+  state: string;
+  cat: number;
+  sports: string[];
+  stamp: string;
+  code?: string;
+  eligible: boolean;
+  arrived: string;
+  finished: string;
+};
+type Day = {
+  id: string;
+  day: string;
+  venue: string;
+  sports: string[];
+  cap: number[];
+  overflow: boolean[];
+  minutes: number[];
+  hours: number;
+  years: number[];
+  radius: number;
+  lat: number | null;
+  lon: number | null;
+  fence: number | null;
+  threshold: number;
+  waitlist: boolean;
+  split: boolean;
+  closed: boolean;
+  opens: string;
+  edits: string;
+  closes: string;
+  starts: string;
+  ends: string;
+  counts: number[];
+  scanner: boolean;
+  approved: string[];
+  mine?: Entry;
+  rated: boolean;
+  updated: string;
+};
+type Meet = {
+  id: string;
+  title: string;
+  sports: boolean;
+  published: boolean;
+  daily_feedback: boolean;
+  max_days: number;
+  days: Day[];
+};
+type Params = Record<string, unknown>;
+type Run = (action: string, p?: Params) => Promise<boolean>;
+type Props = { token: string; role: string; event: Meet; run: Run; now: number; reload: () => void };
+const local = (t: string | number) => new Date(+new Date(t) + 25200000).toISOString().slice(0, 16);
+const iso = (s: string) => new Date(s + ':00+07:00').toISOString();
+const date = (v: string) =>
+  new Date(v).toLocaleDateString('th-TH', {
+    timeZone: 'Asia/Bangkok',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+const time = (v?: string) => (v ? new Date(v).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' }) : '–');
+const ms = Date.parse;
+const split = (s: string) =>
+  s
+    .split(/[,\n]/)
+    .map((v) => v.trim())
+    .filter(Boolean);
+const closed = (d: Day, now: number) => d.closed || now >= ms(d.ends);
+const states: Record<string, string> = {
+  BOOKED: 'ลงทะเบียนแล้ว',
+  PENDING: 'รอรับรองนักกีฬา',
+  WAIT: 'รอคิวสำรอง',
+  CANCEL: 'ยกเลิกแล้ว',
+  IN: 'กำลังเข้าร่วม',
+  DONE: 'เข้าร่วมสำเร็จ',
+};
+function status(state: string, d: Day, now: number) {
+  if (closed(d, now))
+    return (
+      (
+        {
+          BOOKED: 'ไม่มาร่วมงาน',
+          IN: 'ไม่สแกนออก',
+          WAIT: 'ไม่ได้ที่นั่ง',
+          PENDING: 'ไม่ได้รับการรับรอง',
+        } as Record<string, string>
+      )[state] || states[state]
+    );
+  return states[state];
+}
+async function api(token: string, action: string, p: Params = {}) {
+  if (!supabase) throw Error('ติดต่อระบบไม่ได้');
+  const { data, error } = await supabase.rpc('meet_api', { p_token: token, p_action: action, p });
+  if (error)
+    throw Error(
+      error.code === '23505'
+        ? 'พบรายการซ้ำ ตรวจสอบข้อมูลก่อนบันทึก'
+        : error.code === 'P0002'
+          ? 'ไม่พบบัญชีหรือวันที่ในกิจกรรม'
+          : error.code === '23514'
+            ? 'ช่วงเวลา จำนวน หรือพิกัดไม่ถูกต้อง'
+            : error.message,
+    );
+  return data;
+}
+const message = (err: unknown) => (err instanceof Error ? err.message : 'เชื่อมต่อไม่ได้');
+function useInterval(fn: () => void, delay: number) {
+  const latest = useRef(fn);
+  latest.current = fn;
+  useEffect(() => {
+    const load = () => {
+      if (!document.hidden) latest.current();
+    };
+    const id = setInterval(load, delay);
+    document.addEventListener('visibilitychange', load);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', load);
+    };
+  }, [delay]);
+}
+
+export default function Meets({ token, role, stop }: { token: string; role: string; stop: () => void }) {
+  const [events, setEvents] = useState<Meet[]>([]),
+    [now, setTime] = useState(Date.now),
+    [id, select] = useState(''),
+    [notice, tell] = useState(''),
+    [error, fail] = useState('');
+  const [add, create] = useState(false),
+    [busy, wait] = useState(false);
+  const rev = useRef(0),
+    initial = useRef(true);
+  const reload = useCallback(async () => {
+    const n = ++rev.current;
+    try {
+      const r = await api(token, 'list');
+      if (rev.current === n) {
+        if (initial.current && role !== 'ADMIN') {
+          const assigned = r.events.find((m: Meet) =>
+            m.days.some((b) => b.scanner && b.day === local(r.time).slice(0, 10) && !closed(b, ms(r.time))),
+          );
+          if (assigned) select(assigned.id);
+        }
+        initial.current = false;
+        setEvents(r.events);
+        setTime(ms(r.time));
+        fail('');
+      }
+    } catch (err) {
+      if (rev.current === n) fail(message(err));
+    }
+  }, [token, role]);
+  useEffect(() => {
+    void reload();
+    return () => {
+      rev.current++;
+    };
+  }, [reload]);
+  useInterval(reload, 30000);
+  const admin = role === 'ADMIN',
+    event = events.find((e) => e.id === id);
+  const run: Run = async (action, p = {}) => {
+    if (busy) return false;
+    wait(true);
+    tell('');
+    try {
+      const result = await api(token, action, { event: id, ...p });
+      await reload();
+      if (action === 'create') {
+        create(false);
+        select(result.id);
+      }
+      tell(action === 'create' ? 'บันทึกฉบับร่างแล้ว ตรวจสอบวันและเปิดเผยแพร่เมื่อพร้อม' : 'บันทึกเรียบร้อย');
+      return true;
+    } catch (err) {
+      tell(message(err));
+      return false;
+    } finally {
+      wait(false);
+    }
+  };
+  if (
+    (!events.length && !admin && !error) ||
+    (role === 'STAFF' && !error && !events.some((e) => e.days.some((d) => d.scanner)))
+  )
+    return null;
+  return (
+    <section className="meet mb-5">
+      <header>
+        <div>
+          <h2>
+            <Trophy size={20} /> กิจกรรมหลายวันและกีฬา
+          </h2>
+          <small>เวลาไทย · ข้อมูลอัปเดตทุก 30 วินาที</small>
+        </div>
+        {admin && (
+          <button
+            onClick={() => {
+              create(!add);
+              select('');
+            }}
+          >
+            {add ? 'ยกเลิก' : '+ สร้างกิจกรรม'}
+          </button>
+        )}
+      </header>
+      {error && (
+        <p role="alert">
+          {error} <button onClick={reload}>ลองใหม่</button>
+        </p>
+      )}
+      {notice && (
+        <div role="status" className="notice">
+          {notice}
+          <button onClick={() => tell('')}>ปิด</button>
+        </div>
+      )}
+      <fieldset disabled={busy}>
+        {add && <Editor run={run} />}
+        {!add &&
+          events.map((e) => {
+            const assigned = e.days.some((d) => d.scanner),
+              today = e.days.find((d) => d.day === local(now).slice(0, 10));
+            if (role === 'STAFF' && !assigned) return null;
+            const mine = e.days.filter((d) => d.mine && d.mine.state !== 'CANCEL');
+            return (
+              <div key={e.id} className="meet-item">
+                <button
+                  className="meet-title"
+                  aria-expanded={e.id === id}
+                  onClick={() => {
+                    stop();
+                    select(id === e.id ? '' : e.id);
+                    tell('');
+                  }}
+                >
+                  <span>
+                    {e.title} {!e.published && ' · ฉบับร่าง'}
+                    <small>
+                      {e.days.length > 0 && date(e.days[0].day)} · {e.days.length} วัน{' '}
+                      {assigned && !admin ? ' · เครื่องสแกนประจำงาน' : ''}
+                      {role === 'STUDENT' &&
+                        ' · เลือก ' +
+                          mine.length +
+                          ' วัน · สำเร็จ ' +
+                          mine.filter((d) => d.mine?.state === 'DONE').length +
+                          ' วัน'}
+                    </small>
+                  </span>
+                  <ChevronRight size={20} />
+                </button>
+                {role === 'STUDENT' &&
+                  mine.map((b) => {
+                    const r = b.mine!;
+                    const due = ms(b.edits) - now;
+                    if (closed(b, now)) return null;
+                    const alerts = [
+                      r.state === 'BOOKED' && b === today
+                        ? 'วันนี้มีนัด · ' + b.venue
+                        : r.state === 'BOOKED' && ms(b.starts) > now && ms(b.starts) - now < 86400000
+                          ? 'ใกล้ถึงวันเข้าร่วม'
+                          : '',
+                      ms(b.updated) > ms(r.stamp) ? 'กำหนดการมีการเปลี่ยนแปลง ตรวจสอบเวลาอีกครั้ง' : '',
+                      due > 0 && due < 86400000 ? 'แก้ไขได้ถึง ' + time(b.edits) : '',
+                      r.state === 'IN' ? 'ปิดสแกนออก ' + time(b.ends) : '',
+                    ].filter(Boolean);
+                    return alerts.length ? (
+                      <p key={b.id} className="rounded-lg bg-amber-50 p-2">
+                        {date(b.day)} · {alerts.join(' · ')}
+                      </p>
+                    ) : null;
+                  })}
+                {today?.mine?.code && <Code value={today.mine.code} />}
+                {role === 'STUDENT' && mine.some((d) => d.mine?.state === 'IN' && !closed(d, now)) && (
+                  <p>อย่าลืมสแกนออกก่อนปิดรอบ</p>
+                )}
+                {event?.id === e.id && (
+                  <Workspace token={token} event={event} role={role} run={run} now={now} reload={reload} />
+                )}
+              </div>
+            );
+          })}
+      </fieldset>
+    </section>
+  );
+}
+
+function Workspace(props: Props) {
+  const { event: e, role, now } = props;
+  const allowed = e.days.filter((d) => d.scanner);
+  const [tab, show] = useState(role === 'ADMIN' ? 'admin' : allowed.length ? 'scan' : 'join');
+  const [chosen, choose] = useState('');
+  const day =
+    allowed.find((d) => d.id === chosen) || allowed.find((d) => d.day === local(now).slice(0, 10)) || allowed[0];
+  return (
+    <>
+      <nav>
+        {role === 'ADMIN' && (
+          <button aria-pressed={tab === 'admin'} onClick={() => show('admin')}>
+            จัดการ / รายงาน
+          </button>
+        )}
+        {role === 'STUDENT' && (
+          <button aria-pressed={tab === 'join'} onClick={() => show('join')}>
+            วันเข้าร่วมของฉัน
+          </button>
+        )}
+        {!!day && (
+          <button aria-pressed={tab === 'scan'} onClick={() => show('scan')}>
+            <ScanLine size={17} /> เครื่องสแกน
+          </button>
+        )}
+      </nav>
+      {tab === 'join' && <Booking {...props} />}
+      {tab === 'scan' &&
+        (day ? (
+          <>
+            <select aria-label="วันที่สแกน" value={day.id} onChange={(ev) => choose(ev.target.value)}>
+              {allowed.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {date(d.day)} · {d.venue}
+                </option>
+              ))}
+            </select>
+            <Scanner key={day.id} {...props} d={day} />
+          </>
+        ) : (
+          <p>ไม่มีสิทธิ์สแกน</p>
+        ))}
+      {tab === 'admin' && <Admin {...props} />}
+    </>
+  );
+}
+function Code({ value }: { value: string }) {
+  const [result, set] = useState('คัดลอก');
+  return (
+    <p className="code">
+      Passcode <strong>{value}</strong>{' '}
+      <button
+        onClick={() =>
+          navigator.clipboard
+            .writeText(value)
+            .then(() => set('คัดลอกแล้ว'))
+            .catch(() => set('เลือกข้อความเพื่อคัดลอก'))
+        }
+      >
+        {result}
+      </button>
+    </p>
+  );
+}
+function Booking({ event: e, token, run, now, reload }: Props) {
+  type Choice = { cat: number; sports: string[]; stamp?: string; date: string };
+  const [draft, edit] = useState<Record<string, Choice>>({}),
+    [active, open] = useState('');
+  const done = e.days.filter((d) => d.mine?.state === 'DONE');
+  const rows = Object.values(draft).sort((a, b) => a.cat - b.cat);
+  const total = e.days.filter((d) => (draft[d.id] ? draft[d.id].cat : d.mine && d.mine.state !== 'CANCEL')).length;
+  return (
+    <>
+      <p>เลือกได้สูงสุด {e.max_days} วัน · นักกีฬาต้องได้รับการรับรองก่อนสแกน</p>
+      {e.days.map((d) => {
+        const r = d.mine,
+          end = closed(d, now),
+          locked =
+            end ||
+            now < ms(d.opens) ||
+            now >= ms(r ? d.edits : d.closes) ||
+            ['IN', 'DONE'].includes(r?.state || '');
+        const v = draft[d.id] || {
+          cat: r && r.state !== 'CANCEL' ? r.cat : 0,
+          sports: r?.sports || [],
+          stamp: r?.stamp,
+          date: d.day,
+        };
+        const set = (cat: number, sports: string[]) => edit({ ...draft, [d.id]: { ...v, cat, sports } });
+        const scan = !end && now >= ms(d.starts) && r && ['BOOKED', 'IN'].includes(r.state);
+        return (
+          <article key={d.id}>
+            <h3>
+              <CalendarDays size={18} />
+              {date(d.day)} · {d.venue}
+            </h3>
+            <small>
+              {local(d.starts).slice(11)} – {local(d.ends).slice(11)} น. · {d.hours} ชม. · รับรหัสปี{' '}
+              {d.years.join(', ') || 'ไม่มี'}
+            </small>
+            {r && (
+              <b>
+                {status(r.state, d, now)} · {r.cat === 1 ? 'ผู้ชม' : r.sports.join(', ')}
+              </b>
+            )}
+            {r?.code ? (
+              <Code value={r.code} />
+            ) : (
+              r?.state === 'DONE' && <p>{r.eligible ? 'รอจัดสรร Passcode' : 'ชั้นปีนี้ไม่มีสิทธิ์รับ Passcode'}</p>
+            )}
+            {!locked && (
+              <>
+                <small>
+                  ปิดรับ {time(d.closes)} · แก้ไขถึง {time(d.edits)}
+                </small>
+                <div className="choices">
+                  {['ผู้ชม', 'นักกีฬา'].slice(0, e.sports ? 2 : 1).map((name, i) => {
+                    const full =
+                      !d.overflow[i] && d.counts[i] >= d.cap[i] && !(r?.cat === i + 1 && r.state === 'BOOKED');
+                    return (
+                      <button
+                        key={name}
+                        aria-pressed={v.cat === i + 1}
+                        disabled={full && !d.waitlist && v.cat !== i + 1}
+                        onClick={() => set(v.cat === i + 1 ? 0 : i + 1, [])}
+                      >
+                        {name} {d.counts[i]}/{d.cap[i]} ·{' '}
+                        {full
+                          ? d.waitlist
+                            ? 'รอคิว'
+                            : 'เต็ม'
+                          : d.overflow[i]
+                            ? 'รับเกินได้'
+                            : 'ว่าง ' + Math.max(0, d.cap[i] - d.counts[i])}
+                      </button>
+                    );
+                  })}
+                </div>
+                {v.cat === 2 && (
+                  <div className="choices">
+                    {d.sports.map((s) => (
+                      <label key={s}>
+                        <input
+                          type="checkbox"
+                          checked={v.sports.includes(s)}
+                          onChange={(ev) =>
+                            set(2, ev.target.checked ? [...v.sports, s] : v.sports.filter((a) => a !== s))
+                          }
+                        />
+                        {s} {d.approved.includes(s) && '✓'}
+                      </label>
+                    ))}
+                  </div>
+                )}
+                {r && r.state !== 'CANCEL' && (
+                  <button className="light" onClick={() => set(0, [])}>
+                    ยกเลิกวันนี้
+                  </button>
+                )}
+                {draft[d.id] && (
+                  <small>
+                    รอบันทึก ·{' '}
+                    {v.cat === 0 ? 'ไม่เข้าร่วม' : v.cat === 1 ? 'ผู้ชม' : v.sports.join(', ') || 'กรุณาเลือกกีฬา'}
+                  </small>
+                )}
+              </>
+            )}
+            {locked && !end && now < ms(d.opens) && <small>เปิดรับ {time(d.opens)}</small>}
+            {end && <small>ปิดรอบแล้ว</small>}
+            {scan && (
+              <button onClick={() => open(active === d.id ? '' : d.id)}>
+                {active === d.id
+                  ? 'ปิดบัตร'
+                  : 'เปิด QR ' +
+                    (r.state === 'IN' ? 'สแกนออก' : d.minutes[r.cat - 1] === -1 ? 'ยืนยันเข้าร่วม' : 'สแกนเข้า')}
+              </button>
+            )}
+            {scan && active === d.id && (
+              <Card key={r.state} token={token} event={e.id} day={d.id} reload={reload} />
+            )}
+            {e.daily_feedback && r?.state === 'DONE' && <Rate d={d} run={run} />}
+          </article>
+        );
+      })}
+      {!!rows.length && (
+        <div className="save">
+          <button
+            disabled={
+              (!total && !e.days.some((b) => b.mine && b.mine.state !== 'CANCEL')) ||
+              total > e.max_days ||
+              rows.some((x) => x.cat === 2 && !x.sports.length)
+            }
+            onClick={async () => {
+              if (
+                !total &&
+                (!e.days.some((b) => b.mine && b.mine.state !== 'CANCEL') || !confirm('ยกเลิกวันเข้าร่วมทั้งหมด?'))
+              )
+                return;
+              if (await run('book', { rows })) edit({});
+            }}
+          >
+            ยืนยัน {total} / {e.max_days} วัน
+          </button>
+          <button className="light" onClick={() => edit({})}>
+            คืนค่า
+          </button>
+        </div>
+      )}
+      {!e.daily_feedback && !!done.length && e.days.every((d) => closed(d, now)) && <Rate d={done[0]} run={run} />}
+    </>
+  );
+}
+function Rate({ d, run }: { d: Day; run: Run }) {
+  return (
+    <details>
+      <summary>{d.rated ? 'แก้ไขผลประเมิน' : 'ประเมินความพึงพอใจ'}</summary>
+      <form
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          void run('rate', { day: d.id, ...Object.fromEntries(new FormData(ev.currentTarget)) });
+        }}
+      >
+        <label>
+          คะแนน 1 น้อยที่สุด ถึง 5 มากที่สุด
+          <select name="score">
+            {[5, 4, 3, 2, 1].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+        <textarea aria-label="ข้อเสนอแนะ" name="note" maxLength={500} placeholder="ข้อเสนอแนะ" />
+        <button>ส่งผลประเมิน</button>
+      </form>
+    </details>
+  );
+}
+function Card({ token, event, day, reload }: { token: string; event: string; day: string; reload: () => void }) {
+  const gps = useLocationAccess(),
+    [qr, set] = useState(''),
+    [err, fail] = useState('');
+  useEffect(() => {
+    let live = true;
+    let generation = 0;
+    const load = async () => {
+      if (document.hidden) {
+        set('');
+        return;
+      }
+      const n = ++generation;
+      try {
+        const res = await api(token, 'qr', { event, day, fix: gps.read(), device: getDeviceSecret() });
+        if (live && generation === n) {
+          set(res.ticket);
+          fail('');
+          reload();
+        }
+      } catch (e) {
+        if (live && generation === n) {
+          fail(message(e));
+          set('');
+          reload();
+        }
+      }
+    };
+    void load();
+    const timer = setInterval(load, 14000);
+    document.addEventListener('visibilitychange', load);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', load);
+    };
+  }, [token, event, day, gps.ready, gps.read, reload]);
+  return (
+    <div className="grid justify-items-center gap-2">
+      <LocationAccess compact gps={gps} />
+      {qr && <QRCodeCanvas value={'ARUM:' + qr} size={212} marginSize={4} />}
+      <p>{err || 'ใช้สำหรับวันนี้ · QR เปลี่ยนอัตโนมัติ'}</p>
+    </div>
+  );
+}
+function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
+  const gps = useLocationAccess(),
+    cam = useRef<Html5Qrcode | null>(null),
+    busy = useRef(false),
+    last = useRef({ value: '', at: 0 });
+  const [on, toggle] = useState(false),
+    [result, set] = useState(''),
+    [ok, success] = useState(false);
+  const [records, history] = useState<{
+    total: number;
+    items: { at: string; detail: string; student: string; alert: string }[];
+  }>({ total: 0, items: [] });
+  const load = useCallback(
+    () =>
+      api(token, 'history', { event: event.id, day: d.id })
+        .then(history)
+        .catch((e) => set(message(e))),
+    [token, d.id, event.id],
+  );
+  useEffect(() => {
+    void load();
+  }, [load]);
+  const scan = async (value: string) => {
+    if (busy.current || (last.current.value === value && Date.now() - last.current.at < 2500)) return;
+    last.current = { value, at: Date.now() };
+    busy.current = true;
+    success(false);
+    try {
+      if (!/^ARUM:[a-f0-9-]{36}$/i.test(value)) throw Error('โปรดใช้ QR ของกิจกรรมหลายวัน');
+      const send = (reason?: string) =>
+        api(token, 'scan', { event: event.id, day: d.id, ticket: value.slice(5), fix: gps.read(), reason });
+      let res = await send();
+      if (res.confirm) {
+        const reason = window.prompt(res.confirm + ' · ตรวจตัวจริงก่อนยืนยัน ระบุเหตุผลอย่างน้อย 4 ตัวอักษร');
+        if (!reason || reason.trim().length < 4) throw Error('ไม่ได้ยืนยัน');
+        res = await send(reason);
+      }
+      if (res.duplicate) {
+        soundEngine.playDuplicate();
+        set(res.error);
+      } else if (res.error || res.confirm) throw Error(res.error || res.confirm);
+      else {
+        success(true);
+        set([res.message, res.alert].filter(Boolean).join(' · '));
+        if (res.state === 'DONE') soundEngine.playCheckOutSuccess();
+        else soundEngine.playCheckInSuccess();
+      }
+    } catch (e) {
+      set(message(e));
+      soundEngine.playError();
+    } finally {
+      busy.current = false;
+      void load();
+    }
+  };
+  useEffect(() => {
+    if (!on) return;
+    let alive = true;
+    const start = async () => {
+      const { Html5Qrcode } = await import('html5-qrcode');
+      if (!alive) return;
+      const reader = new Html5Qrcode('meet-camera');
+      cam.current = reader;
+      await reader.start(
+        { facingMode: 'environment' },
+        { fps: 8 },
+        (v) => {
+          if (alive) void scan(v);
+        },
+        () => {},
+      );
+      if (!alive) await reader.stop();
+    };
+    void start().catch(() => {
+      if (alive) {
+        toggle(false);
+        set('เปิดกล้องไม่ได้ ตรวจสอบสิทธิ์กล้อง');
+      }
+    });
+    return () => {
+      alive = false;
+      const c = cam.current;
+      cam.current = null;
+      if (c?.isScanning) void c.stop().catch(() => {});
+    };
+  }, [on]);
+  const unavailable = closed(d, now) || now < ms(d.starts);
+  useEffect(() => {
+    if (unavailable) toggle(false);
+  }, [unavailable]);
+  return (
+    <article>
+      <h3>
+        {role === 'STUDENT' ? 'สโมสรนักศึกษา · สแกนเท่านั้น' : 'สตาฟส่วนกลาง'} · {d.venue}
+      </h3>
+      <p>
+        {time(d.starts)} – {time(d.ends)}
+      </p>
+      <LocationAccess gps={gps} />
+      <div id="meet-camera" className="mx-auto w-full max-w-md overflow-hidden rounded-xl" />
+      <button
+        disabled={unavailable}
+        onClick={() => {
+          soundEngine.unlockAudio();
+          toggle(!on);
+        }}
+      >
+        {unavailable ? 'นอกเวลาสแกน' : on ? 'หยุดกล้อง' : 'เปิดกล้องสแกน'}
+      </button>
+      {result && (
+        <p role="status" className={ok ? 'code' : 'notice'}>
+          {result}
+        </p>
+      )}
+      <details>
+        <summary>สแกนสำเร็จ {records.total} ครั้ง · ประวัติของฉัน</summary>
+        {records.items.map((r, i) => (
+          <p key={i}>
+            {time(r.at)} · {r.student} {r.detail} {r.alert}
+          </p>
+        ))}
+      </details>
+    </article>
+  );
+}
+
+function Editor({ run, event, d }: { run: Run; event?: Meet; d?: Day }) {
+  const [err, fail] = useState('');
+  const [sports, setSports] = useState(event?.sports ?? true);
+  const today = local(Date.now()).slice(0, 10);
+  const field = (name: string, label: string, value: string | number = '', type = 'text', required = true) => (
+    <label>
+      {label}
+      <input
+        name={name}
+        defaultValue={value}
+        type={type}
+        required={required}
+        step={type === 'number' ? 'any' : undefined}
+      />
+    </label>
+  );
+  const flag = (name: string, label: string, checked = false) => (
+    <label>
+      <input type="checkbox" name={name} defaultChecked={checked} />
+      {label}
+    </label>
+  );
+  const save = async (form: HTMLFormElement) => {
+    try {
+      const data = new FormData(form),
+        str = (k: string) => String(data.get(k) || '').trim(),
+        num = (k: string) => Number(str(k)),
+        has = (k: string) => data.has(k);
+      const start = d?.day || str('day'),
+        last = d?.day || str('last'),
+        days: Params[] = [];
+      if (start > last || ms(last) - ms(start) > 89 * 86400000) throw Error('เลือกช่วงระหว่าง 1–90 วัน');
+      for (let i = ms(start); i <= ms(last); i += 86400000) {
+        const day = new Date(i).toISOString().slice(0, 10);
+        const settings = {
+          day,
+          venue: str('venue'),
+          sports: sports ? split(str('sports')) : [],
+          hours: num('hours'),
+          radius: num('radius'),
+          years: split(str('years')).map(Number),
+          starts: iso(day + 'T' + str('starts')),
+          ends: iso(day + 'T' + str('ends')),
+          opens: iso(str('opens')),
+          closes: iso(str('closes')),
+          edits: iso(str('edits')),
+          cap: [num('cap0'), num('cap1')],
+          minutes: [num('min0'), num('min1')],
+          overflow: [has('over0'), has('over1')],
+          split: has('split'),
+          waitlist: has('waitlist'),
+          closed: has('closed'),
+          lat: str('lat') ? num('lat') : null,
+          lon: str('lon') ? num('lon') : null,
+          fence: num('fence') || null,
+          threshold: num('threshold'),
+        };
+        if (
+          settings.closes <= settings.opens ||
+          settings.edits > settings.closes ||
+          settings.edits <= settings.opens ||
+          settings.ends <= settings.starts ||
+          settings.closes > settings.ends
+        )
+          throw Error('ตรวจสอบเวลาเปิด ปิด และกำหนดแก้ไข ต้องปิดรับก่อนจบรอบ');
+        if (settings.years.some((y) => !Number.isInteger(y) || y < 1 || y > 8))
+          throw Error('ระบุชั้นปี 1–8 คั่นด้วยจุลภาค');
+        days.push(settings);
+      }
+      if (event) {
+        if (has('copy')) {
+          if (!confirm('คัดลอกเงื่อนไขไปทุกวัน? เวลาเปิดและปิดสแกนจะอิงวันที่ของแต่ละรอบ')) return;
+          const all = event.days.map((b) => ({
+            ...days[0],
+            day: b.day,
+            starts: iso(b.day + 'T' + str('starts')),
+            ends: iso(b.day + 'T' + str('ends')),
+            closed: b.id === d?.id ? has('closed') : b.closed,
+          }));
+          await run('settings', { published: event.published, days: all, reason: str('reason') });
+        } else await run('settings', { published: event.published, days, reason: str('reason') });
+      } else await run('create', { title: str('title'), max: num('max'), sports, daily: has('daily'), days });
+      fail('');
+    } catch (e) {
+      fail(message(e));
+    }
+  };
+  return (
+    <form
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        void save(ev.currentTarget);
+      }}
+    >
+      <h3>{event ? 'ตั้งค่ารอบ ' + (d ? date(d.day) : 'ใหม่') : 'สร้างกิจกรรมหลายวัน'}</h3>
+      <div className="fields">
+        {!event && (
+          <>
+            {field('title', 'ชื่อกิจกรรม')}
+            <label>
+              รูปแบบ
+              <select value={sports ? 'sport' : 'multi'} onChange={(e) => setSports(e.target.value === 'sport')}>
+                <option value="sport">กีฬา</option>
+                <option value="multi">กิจกรรมหลายวัน</option>
+              </select>
+            </label>
+            {field('max', 'เลือกได้สูงสุด (วัน)', 5, 'number')}
+            {flag('daily', 'ประเมินรายวัน (ปิดเพื่อประเมินครั้งเดียว)')}
+          </>
+        )}
+        {!d && (
+          <>
+            {field('day', 'ตั้งแต่วันที่', today, 'date')}
+            {field('last', 'ถึงวันที่', today, 'date')}
+          </>
+        )}
+        {field('venue', 'สถานที่', d?.venue)}
+        {sports && field('sports', 'กีฬา คั่นด้วยจุลภาค', d?.sports.join(', ') || 'ฟุตบอล, วอลเลย์บอล')}
+        {field('opens', 'เปิดลงทะเบียน', local(d?.opens || Date.now()), 'datetime-local')}
+        {field('closes', 'ปิดลงทะเบียน', d ? local(d.closes) : '', 'datetime-local')}
+        {field('edits', 'แก้ไขได้ถึง', d ? local(d.edits) : '', 'datetime-local')}
+        {field('starts', 'เริ่มสแกน', d ? local(d.starts).slice(11) : '08:00', 'time')}
+        {field('ends', 'ปิดสแกนอัตโนมัติ', d ? local(d.ends).slice(11) : '17:00', 'time')}
+        {field('hours', 'ชั่วโมงกิจกรรม', d?.hours ?? 3, 'number')}
+        {field('years', 'ชั้นปีที่รับรหัส', d?.years.join(',') ?? '2,3,4,5,6,7,8', 'text', false)}
+      </div>
+      <small>นาทีขั้นต่ำ · −1 สแกนครั้งเดียว / 0 สแกนเข้าและออก / มากกว่า 0 ต้องอยู่ครบเวลา</small>
+      {['ผู้ชม', 'นักกีฬา'].slice(0, sports ? 2 : 1).map((s, i) => (
+        <div key={i} className="fields">
+          {field('cap' + i, 'รับ' + s, d?.cap[i] ?? (i ? 200 : 600), 'number')}
+          {field('min' + i, 'นาทีขั้นต่ำ ' + s, d?.minutes[i] ?? (i ? -1 : 0), 'number')}
+          {flag('over' + i, 'รับเกินจำนวน', d?.overflow[i])}
+        </div>
+      ))}
+      <div className="fields">
+        {flag('waitlist', 'เปิดคิวสำรอง', d?.waitlist)}
+        {sports && flag('split', 'แยกกองรหัสผู้ชม / นักกีฬา', d?.split)}
+        {field('radius', 'ระยะจากผู้สแกน (ม.)', d?.radius ?? 100, 'number')}
+        {field('threshold', 'เตือนเมื่อสแกนเกิน (คน/นาที)', d?.threshold ?? 30, 'number')}
+        {field('lat', 'ละติจูดสนาม (ถ้ามี)', d?.lat ?? '', 'number', false)}
+        {field('lon', 'ลองจิจูดสนาม', d?.lon ?? '', 'number', false)}
+        {field('fence', 'รัศมีสนาม (ม.)', d?.fence ?? '', 'number', false)}
+        {d && (
+          <>
+            {flag('closed', 'ปิดรอบทันที', d.closed)}
+            {flag('copy', 'คัดลอกการตั้งค่าไปทุกวัน')}
+            {field('reason', 'เหตุผลที่แก้ไข')}
+          </>
+        )}
+      </div>
+      {err && <p role="alert">{err}</p>}
+      <button>{event ? 'บันทึกรอบ' : 'สร้างฉบับร่าง'}</button>
+    </form>
+  );
+}
+
+type Person = Entry & { did: string; sid: string; name: string; faculty: string; year: number; issued: boolean };
+type Log = {
+  did: string;
+  at: string;
+  actor: string;
+  student: string;
+  action: string;
+  alert: string;
+  detail: string;
+};
+type Summary = {
+  entries: Person[];
+  log: Log[];
+  codes: { did: string; total: number; issued: number; pool: number }[];
+  feedback: { did: string; score: number; note: string }[];
+  scanners: {
+    did: string;
+    name: string;
+    actor: string;
+    sid: string;
+    faculty: string;
+    sport: string;
+    cat: number;
+    enabled: boolean;
+    online: boolean;
+    ok: number;
+    dup: number;
+    fail: number;
+  }[];
+};
+const poolName = ['ร่วม', 'ผู้ชม', 'นักกีฬา'];
+async function excel(name: string, rows: (string | number)[][]) {
+  const { default: write } = await import('write-excel-file/browser');
+  await write(
+    rows.map((r, i) =>
+      r.map((value) => ({ value: value ?? '', fontWeight: i === 0 ? ('bold' as const) : undefined })),
+    ),
+    { columns: rows[0].map(() => ({ width: 25 })) },
+  ).toFile(name + '.xlsx');
+}
+function Imports({ d, run }: { d: Day; run: Run }) {
+  const [text, set] = useState(''),
+    [mode, choose] = useState('roster'),
+    [err, fail] = useState('');
+  const header = mode === 'roster' ? ['วันที่', 'รหัสนักศึกษา', 'กีฬา'] : ['วันที่', 'กอง', 'Passcode'];
+  const rows = text
+    .trim()
+    .split(/\r?\n/)
+    .map((row) => row.split(/\t|,/).map((s) => s.trim()))
+    .filter((r) => r[0] && r[0] !== header[0]);
+  const submit = async () => {
+    if (
+      !rows.length ||
+      rows.some(
+        (r) =>
+          r[2] === 'แทนที่ด้วยรหัสจริง' ||
+          r.length !== 3 ||
+          !r[1] ||
+          !r[2] ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(r[0]) ||
+          (mode === 'codes' && !poolName.includes(r[1])),
+      )
+    ) {
+      fail('ตรวจรูปแบบทั้ง 3 คอลัมน์ และวันที่ ปี-เดือน-วัน ค.ศ.');
+      return;
+    }
+    if (
+      !confirm(
+        'ยืนยันนำเข้า ' +
+          rows.length +
+          ' รายการ? ' +
+          (mode === 'roster' ? 'รายชื่อนี้จะได้รับการรับรองและลงทะเบียนนักกีฬา' : 'รหัสจะถูกแจกให้ผู้รอทันที'),
+      )
+    )
+      return;
+    if (
+      await run(mode, {
+        rows: rows.map(([date, id, value]) =>
+          mode === 'roster'
+            ? { date, sid: id, cat: 2, sports: [value] }
+            : { date, pool: poolName.indexOf(id), code: value },
+        ),
+      })
+    ) {
+      set('');
+      fail('');
+    }
+  };
+  return (
+    <div className="space-y-3">
+      <select
+        aria-label="ชนิดข้อมูล"
+        value={mode}
+        onChange={(e) => {
+          choose(e.target.value);
+          set('');
+          fail('');
+        }}
+      >
+        <option value="roster">รับรองและลงทะเบียนนักกีฬา</option>
+        <option value="codes">เติม Passcode</option>
+      </select>
+      <p>
+        {header.join(' · ')} {mode === 'codes' && ' (กอง ร่วม / ผู้ชม / นักกีฬา)'}
+      </p>
+      <button
+        className="light"
+        onClick={() =>
+          void excel('แบบนำเข้า-' + mode, [
+            header,
+            [
+              d.day,
+              mode === 'roster' ? 'รหัสนักศึกษา' : d.split ? 'ผู้ชม' : 'ร่วม',
+              mode === 'roster' ? d.sports[0] || 'กีฬา' : 'แทนที่ด้วยรหัสจริง',
+            ],
+          ])
+        }
+      >
+        ตัวอย่าง Excel
+      </button>
+      <input
+        type="file"
+        aria-label="นำเข้า Excel"
+        accept=".xlsx"
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          try {
+            const { readSheet } = await import('read-excel-file/browser');
+            const data = await readSheet(file);
+            set(
+              data
+                .map((r) =>
+                  r.map((c) => (c instanceof Date ? c.toISOString().slice(0, 10) : String(c ?? ''))).join('\t'),
+                )
+                .join('\n'),
+            );
+            fail('');
+          } catch {
+            fail('อ่าน Excel ไม่ได้');
+          }
+        }}
+      />
+      <textarea
+        rows={4}
+        value={text}
+        onChange={(e) => set(e.target.value)}
+        placeholder="หรือวางข้อมูลจาก Excel คั่นด้วยแท็บ"
+      />
+      {err && <p role="alert">{err}</p>}
+      <button disabled={!rows.length} onClick={submit}>
+        นำเข้า {rows.length} รายการ
+      </button>
+    </div>
+  );
+}
+function Assign({ d, run }: Pick<Props, 'run'> & { d: Day }) {
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const f = Object.fromEntries(new FormData(e.currentTarget));
+        void run('assign', { ...f, day: d.id, since: iso(String(f.since)), until: iso(String(f.until)) });
+      }}
+    >
+      <p>บัญชีนักศึกษาเป็นผู้สแกนสโมสรเท่านั้น ไม่มีสิทธิ์ข้าม GPS · บัญชี STAFF เป็นสตาฟส่วนกลาง</p>
+      <div className="fields">
+        <label>
+          รหัสบัญชี
+          <input required name="sid" />
+        </label>
+        <label>
+          กลุ่มที่สแกนได้
+          <select name="cat">
+            <option value="2">นักกีฬา</option>
+            <option value="1">ผู้ชม</option>
+            <option value="0">ทั้งสองกลุ่ม</option>
+          </select>
+        </label>
+        <label>
+          คณะที่อนุญาต
+          <input name="faculty" placeholder="สโมสรใช้คณะตัวเองเป็นค่าเริ่มต้น" />
+        </label>
+        <label>
+          <input name="cross" type="checkbox" /> อนุญาตสโมสรทุกคณะเมื่อเว้นช่องคณะว่าง
+        </label>
+        <label>
+          กีฬา
+          <select name="sport">
+            <option value="">ทุกกีฬา</option>
+            {d.sports.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          เริ่ม
+          <input name="since" type="datetime-local" defaultValue={local(d.starts)} required />
+        </label>
+        <label>
+          สิ้นสุด
+          <input name="until" type="datetime-local" defaultValue={local(d.ends)} required />
+        </label>
+      </div>
+      <button>มอบหมาย / ปรับสิทธิ์วันนี้</button>
+    </form>
+  );
+}
+
+function Admin({ event: e, token, run, now }: Props) {
+  const [data, set] = useState<Summary>(),
+    [err, fail] = useState(''),
+    [id, select] = useState(''),
+    [all, overview] = useState(true);
+  const [faculty, filter] = useState(''),
+    [sport, game] = useState(''),
+    [cat, kind] = useState(''),
+    [state, stateFilter] = useState('');
+  const [query, search] = useState(''),
+    [page, go] = useState(0);
+  const [report, choose] = useState('สรุป');
+  const request = useRef(0);
+  const fetchData = useCallback(async () => {
+    const id = ++request.current;
+    try {
+      const response = await api(token, 'report', { event: e.id });
+      if (id === request.current) {
+        set(response);
+        fail('');
+      }
+    } catch (er) {
+      if (id === request.current) fail(message(er));
+    }
+  }, [token, e.id]);
+  useEffect(() => {
+    void fetchData();
+  }, [fetchData]);
+  useInterval(fetchData, 15000);
+  const act: Run = async (name, p) => {
+    const ok = await run(name, p);
+    if (ok) await fetchData();
+    return ok;
+  };
+  const d = e.days.find((x) => x.id === id) || e.days[0];
+  const lookup = (did: string) => e.days.find((x) => x.id === did)!;
+  if (!data || !d) return <p>{err || 'กำลังโหลด…'}</p>;
+  const inScope = (x: { did: string }) => all || x.did === d.id;
+  const people = data.entries
+    .filter(inScope)
+    .filter(
+      (x) =>
+        (!faculty || x.faculty === faculty) &&
+        (!sport || x.sports.includes(sport)) &&
+        (!cat || x.cat === Number(cat)) &&
+        (!state || status(x.state, lookup(x.did), now) === state) &&
+        (!query || (x.sid + ' ' + x.name).includes(query)),
+    );
+  const confirmed = people.filter((x) => ['BOOKED', 'IN', 'DONE'].includes(x.state));
+  const present = people.filter((x) => x.arrived);
+  const nums = (list: Person[], label: string) => [
+    label,
+    ...[2, 1, 0].map((i) => list.filter((x) => !i || x.cat === i).length),
+  ];
+  const metrics = [
+    ['สถานะ', 'นักกีฬา', 'ผู้ชม', 'รวม'],
+    nums(confirmed, 'ลงทะเบียนแล้ว'),
+    nums(present, 'สแกนเข้าสะสม'),
+    nums(
+      people.filter((x) => x.state === 'IN' && !closed(lookup(x.did), now)),
+      'กำลังเข้าร่วม',
+    ),
+    nums(
+      people.filter((x) => x.state === 'DONE'),
+      'สำเร็จ',
+    ),
+    nums(
+      people.filter((x) => x.state === 'BOOKED'),
+      'ยังไม่มา',
+    ),
+    nums(
+      people.filter((x) => x.state === 'IN' && closed(lookup(x.did), now)),
+      'ไม่สแกนออก',
+    ),
+    nums(
+      people.filter((x) => x.state === 'PENDING'),
+      'รอรับรอง',
+    ),
+    nums(
+      people.filter((x) => x.state === 'WAIT'),
+      'คิวสำรอง',
+    ),
+    nums(
+      people.filter((x) => x.issued),
+      'รับรหัสแล้ว',
+    ),
+    nums(
+      people.filter((x) => x.state === 'DONE' && x.eligible && !x.issued),
+      'รอรหัส',
+    ),
+  ];
+  const scanners = data.scanners.filter(inScope),
+    logs = data.log.filter(inScope);
+  const feedback = data.feedback.filter((x) => x.did === e.id || inScope(x));
+  const summary =
+    'ผู้มาร่วมงานไม่ซ้ำ ' + new Set(present.map((x) => x.sid)).size + ' คน · ' + present.length + ' คน-วัน';
+  const satisfaction =
+    'ความพึงพอใจ ' +
+    (feedback.length ? (feedback.reduce((a, b) => a + b.score, 0) / feedback.length).toFixed(2) : '–') +
+    ' / 5 · ' +
+    feedback.length +
+    ' แบบ';
+  const counts = e.days
+    .filter((b) => all || b.id === d.id)
+    .flatMap((b) =>
+      (b.split ? [1, 2] : [0]).map((pool) => {
+        const c = data.codes.find((x) => x.did === b.id && x.pool === pool);
+        return [b.day, poolName[pool], c?.total || 0, c?.issued || 0, (c?.total || 0) - (c?.issued || 0)];
+      }),
+    );
+  const capacity = e.days
+    .filter((b) => all || b.id === d.id)
+    .map((b) => {
+      const registered = data.entries.filter((x) => x.did === b.id);
+      return [
+        b.day,
+        b.venue,
+        b.counts[0] + '/' + b.cap[0],
+        b.counts[1] + '/' + b.cap[1],
+        registered.filter((x) => x.arrived).length,
+        registered.filter((x) => x.state === 'DONE').length,
+        registered.filter((x) => x.issued).length,
+        registered.filter((x) => x.state === 'DONE' && x.eligible && !x.issued).length,
+      ];
+    });
+  const personRows = (p: Person[]) => [
+    ['วัน', 'รหัส', 'ชื่อ', 'คณะ', 'ปี', 'ประเภท', 'กีฬา', 'สถานะ', 'เข้า', 'สำเร็จ', 'ได้รหัส'],
+    ...p.map((x) => [
+      lookup(x.did).day,
+      x.sid,
+      x.name,
+      x.faculty,
+      x.year,
+      poolName[x.cat],
+      x.sports.join(', '),
+      status(x.state, lookup(x.did), now),
+      time(x.arrived),
+      time(x.finished),
+      x.issued ? 'ใช่' : '–',
+    ]),
+  ];
+  const groups = new Map<string, Person[]>();
+  for (const x of present) {
+    const key = x.faculty + ' ปี ' + x.year;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(x);
+  }
+  const unique = new Map<string, { person: Person; days: number }>();
+  for (const x of present) unique.set(x.sid, { person: x, days: (unique.get(x.sid)?.days || 0) + 1 });
+  const reports: Record<string, (number | string)[][]> = {
+    สรุป: [...metrics, [satisfaction]],
+    รายวัน: [
+      ['วัน', 'สถานที่', 'ผู้ชม / รับ', 'นักกีฬา / รับ', 'มาร่วม', 'สำเร็จ', 'รับรหัส', 'รอรหัส'],
+      ...capacity,
+    ],
+    รายชื่อ: personRows(people),
+    ผู้เข้าร่วมไม่ซ้ำ: [
+      ['รหัส', 'ชื่อ', 'คณะ', 'ชั้นปี', 'จำนวนวัน'],
+      ...Array.from(unique.values(), ({ person: x, days }) => [x.sid, x.name, x.faculty, x.year, days]),
+    ],
+    คณะและชั้นปี: [
+      ['กลุ่ม', 'คน-วัน', 'คนไม่ซ้ำ'],
+      ...Array.from(groups, ([k, v]) => [k, v.length, new Set(v.map((x) => x.sid)).size]),
+    ],
+    Passcode: [['วัน', 'กอง', 'นำเข้า', 'แจกแล้ว', 'เหลือ'], ...counts],
+    ผู้สแกน: [
+      ['วัน', 'ผู้สแกน', 'สำเร็จ', 'ซ้ำ', 'ไม่ผ่าน'],
+      ...scanners.map((x) => [lookup(x.did).day, x.name, x.ok, x.dup, x.fail]),
+    ],
+    ความพึงพอใจ: [
+      [satisfaction],
+      ['วัน', 'คะแนน', 'ความเห็น'],
+      ...feedback.map((x) => [x.did === e.id ? 'ทั้งงาน' : lookup(x.did).day, x.score, x.note]),
+    ],
+    ประวัติและคำเตือน: [],
+  };
+  const output = async (pdf: boolean) => {
+    try {
+      let rows = reports[report];
+      if (report === 'ประวัติและคำเตือน') {
+        const full: Summary = await api(token, 'report', { event: e.id, full: true });
+        rows = [
+          ['เวลา', 'ผู้ทำรายการ', 'รหัสนักศึกษา', 'รายการ', 'รายละเอียด', 'แจ้งเตือน'],
+          ...full.log.filter(inScope).map((x) => [time(x.at), x.actor, x.student, x.action, x.detail, x.alert]),
+        ];
+      }
+      const name = e.title + ' · ' + report;
+      const conditions = [
+        all ? 'ทุกวัน' : date(d.day),
+        ...(['สรุป', 'รายชื่อ', 'ผู้เข้าร่วมไม่ซ้ำ', 'คณะและชั้นปี'].includes(report)
+          ? [faculty, sport, poolName[+cat] && cat ? poolName[+cat] : '', state, query, summary]
+          : []),
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      if (!pdf)
+        return await excel('ARU-' + report, [
+          [name, ...Array(rows[0].length - 1).fill('')],
+          [conditions],
+          ...rows,
+        ]);
+      const win = window.open('', '_blank');
+      if (!win) throw Error('กรุณาอนุญาตหน้าต่างพิมพ์');
+      const doc = win.document;
+      win.opener = null;
+      doc.title = name;
+      function add(tag: string, s: string, parent = doc.body) {
+        const el = doc.createElement(tag);
+        el.textContent = s;
+        parent.append(el);
+        return el;
+      }
+      add(
+        'style',
+        '@page{size:A4 landscape;margin:12mm}body{font:14px Tahoma}h2,h3{text-align:center}table{width:100%;border-collapse:collapse}td{padding:6px;border:1px solid #bbb;overflow-wrap:anywhere}tr{break-inside:avoid}tr:first-child{font-weight:bold}footer{margin-top:35px;text-align:right}',
+      );
+      add('h2', 'มหาวิทยาลัยราชภัฏพระนครศรีอยุธยา');
+      add('h3', name);
+      add('p', conditions + ' · ' + time(new Date().toISOString()));
+      const table = add('table', '');
+      for (const row of rows) {
+        const tr = add('tr', '', table);
+        for (const cell of row) add('td', String(cell ?? ''), tr);
+      }
+      add('footer', 'ลงชื่อ ............................................... ผู้จัดทำรายงาน');
+      win.print();
+    } catch (ex) {
+      fail(message(ex));
+    }
+  };
+  const options = (label: string, arr: string[], setValue: (v: string) => void) => (
+    <select
+      aria-label={label}
+      onChange={(ev) => {
+        go(0);
+        setValue(ev.target.value);
+      }}
+    >
+      <option value="">{label}</option>
+      {Array.from(new Set(arr.filter(Boolean))).map((x) => (
+        <option key={x}>{x}</option>
+      ))}
+    </select>
+  );
+  return (
+    <>
+      {err && <p role="alert">{err}</p>}
+      {logs.some((x) => x.alert) && (
+        <p role="alert">มีรายการให้ตรวจสอบ · {logs.find((x) => x.alert)?.alert} · ดูที่ประวัติล่าสุด</p>
+      )}
+      <nav>
+        <button
+          onClick={() => {
+            if (confirm(e.published ? 'พักงานและปิดการเข้าถึงของนักศึกษาและผู้สแกน?' : 'เปิดกิจกรรมให้เห็นทุกคน?'))
+              void act('settings', { published: !e.published });
+          }}
+        >
+          {e.published ? 'พักการเผยแพร่' : 'เผยแพร่กิจกรรม'}
+        </button>
+        <button className="light" onClick={fetchData}>
+          รีเฟรช
+        </button>
+      </nav>
+      <label>
+        วันสำหรับจัดการ
+        <select
+          value={d.id}
+          onChange={(ev) => {
+            select(ev.target.value);
+            overview(false);
+            go(0);
+          }}
+        >
+          {e.days.map((b) => (
+            <option key={b.id} value={b.id}>
+              {date(b.day)} · {b.venue}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div key={d.id}>
+        <details>
+          <summary>เวลา จำนวนรับ GPS และ Passcode</summary>
+          <Editor key={d.updated} event={e} d={d} run={act} />
+        </details>
+        <details>
+          <summary>นำเข้า Excel / เติมรหัส</summary>
+          <Imports d={d} run={act} />
+        </details>
+        <details>
+          <summary>เพิ่มหรือแก้ไขผู้เข้าร่วมวันนี้</summary>
+          <form
+            onSubmit={(ev) => {
+              ev.preventDefault();
+              const f = new FormData(ev.currentTarget);
+              void act('edit', {
+                reason: f.get('reason'),
+                rows: [
+                  {
+                    date: d.day,
+                    sid: String(f.get('sid')).trim(),
+                    cat: Number(f.get('cat')),
+                    sports: f.getAll('sports'),
+                  },
+                ],
+              });
+            }}
+          >
+            <div className="fields">
+              <label>
+                รหัสนักศึกษา
+                <input name="sid" required />
+              </label>
+              <label>
+                ประเภท
+                <select name="cat">
+                  <option value="1">ผู้ชม</option>
+                  {e.sports && <option value="2">รับรองนักกีฬา</option>}
+                  <option value="0">ยกเลิกการลงทะเบียน</option>
+                </select>
+              </label>
+              <label>
+                เหตุผล
+                <input required name="reason" />
+              </label>
+            </div>
+            {d.sports.map((s) => (
+              <label key={s}>
+                <input type="checkbox" name="sports" value={s} />
+                {s}
+              </label>
+            ))}
+            <button>บันทึกวันที่ {date(d.day)}</button>
+          </form>
+        </details>
+        <details>
+          <summary>มอบหมายสโมสรและสตาฟ</summary>
+          <Assign d={d} run={act} />
+        </details>
+        {closed(d, now) && e.days.length > 1 && (
+          <details>
+            <summary>โอนรหัสเหลือหลังปิดรอบ</summary>
+            <form
+              onSubmit={(ev) => {
+                ev.preventDefault();
+                if (confirm('โอนรหัสที่ยังไม่แจกทุกกองของวันนี้ไปกองที่เลือก?'))
+                  void act('transfer', { day: d.id, ...Object.fromEntries(new FormData(ev.currentTarget)) });
+              }}
+            >
+              <select aria-label="ปลายทาง" name="to">
+                {e.days
+                  .filter((b) => b.id !== d.id)
+                  .map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {date(b.day)}
+                    </option>
+                  ))}
+              </select>
+              <select name="pool" aria-label="กอง">
+                {poolName.map((s, i) => (
+                  <option key={i} value={i}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+              <button>โอนรหัสที่ยังไม่แจก</button>
+            </form>
+          </details>
+        )}
+      </div>
+      <article>
+        <h3>ภาพรวม · อัปเดตทุก 15 วินาที</h3>
+        <label>
+          <input
+            type="checkbox"
+            checked={all}
+            onChange={(ev) => {
+              overview(ev.target.checked);
+              go(0);
+            }}
+          />{' '}
+          รวมทุกวันในรายงาน
+        </label>
+        {capacity.map((row) => (
+          <small key={row[0]}>
+            {row[0]} · ผู้ชม {row[2]} · นักกีฬา {row[3]} · สำเร็จ {row[5]} · รอรหัส {row[7]}
+          </small>
+        ))}
+        {counts.map((row) => (
+          <small key={row.join('/')}>
+            {row[0]} · กอง{row[1]} เหลือ {row[4]} / {row[2]} รหัส
+          </small>
+        ))}
+        <div className="fields">
+          {options(
+            'ทุกคณะ',
+            data.entries.map((x) => x.faculty),
+            filter,
+          )}
+          {options(
+            'ทุกกีฬา',
+            e.days.flatMap((x) => x.sports),
+            game,
+          )}
+          <select
+            aria-label="ประเภท"
+            onChange={(ev) => {
+              kind(ev.target.value);
+              go(0);
+            }}
+          >
+            <option value="">ทุกประเภท</option>
+            <option value="1">ผู้ชม</option>
+            <option value="2">นักกีฬา</option>
+          </select>
+          {options(
+            'ทุกสถานะ',
+            data.entries.map((x) => status(x.state, lookup(x.did), now)),
+            stateFilter,
+          )}
+          <input
+            placeholder="ค้นหาชื่อ / รหัส"
+            value={query}
+            onChange={(ev) => {
+              search(ev.target.value);
+              go(0);
+            }}
+          />
+        </div>
+        <strong>{summary}</strong>
+        <small>ตัวกรองรายชื่อใช้กับยอดเข้าร่วมเท่านั้น</small>
+        <table>
+          <tbody>
+            {metrics.map((row) => (
+              <tr key={row[0]}>
+                {row.map((cell, i) => (
+                  <td key={i}>{cell}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p>{satisfaction}</p>
+        <nav>
+          <select aria-label="รายงาน" value={report} onChange={(ev) => choose(ev.target.value)}>
+            {Object.keys(reports).map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+          <button onClick={() => void output(true)}>พิมพ์ / PDF</button>
+          <button onClick={() => void output(false)}>Excel</button>
+        </nav>
+      </article>
+      <details>
+        <summary>รายชื่อ / รับรอง / แก้ไข · {people.length} รายการ</summary>
+        {people.slice(page * 25, page * 25 + 25).map((x) => {
+          const b = lookup(x.did);
+          const change = (category: number, sports: string[]) => {
+            const reason = prompt('ยืนยันการแก้ไขของ ' + x.name + ' ' + date(b.day) + ' ระบุเหตุผล');
+            if (reason?.trim())
+              void act('edit', { rows: [{ sid: x.sid, date: b.day, cat: category, sports }], reason });
+          };
+          return (
+            <article key={x.did + x.sid}>
+              <b>
+                {x.name} · {x.sid}
+              </b>
+              <small>
+                {x.faculty} · {date(b.day)} · {poolName[x.cat]} {x.sports.join(', ')} · {status(x.state, b, now)}
+              </small>
+              {!['IN', 'DONE'].includes(x.state) && (
+                <nav>
+                  {x.state === 'PENDING' && <button onClick={() => change(2, x.sports)}>รับรองนักกีฬา</button>}
+                  <button className="light" onClick={() => change(1, [])}>
+                    ลงเป็นผู้ชม
+                  </button>
+                  {e.sports && (
+                    <button
+                      className="light"
+                      onClick={() => {
+                        const s = prompt('กีฬา คั่นด้วยจุลภาค · ' + b.sports.join(', '));
+                        if (s) change(2, split(s));
+                      }}
+                    >
+                      ปรับกีฬา
+                    </button>
+                  )}
+                  {x.state !== 'CANCEL' && (
+                    <button className="light" onClick={() => change(0, [])}>
+                      ยกเลิก
+                    </button>
+                  )}
+                </nav>
+              )}
+              {['IN', 'BOOKED'].includes(x.state) && (
+                <button
+                  onClick={() => {
+                    const reason = prompt('ตรวจหลักฐานและยืนยันผู้ตกหล่นเพื่อรับสิทธิ์ ระบุเหตุผล');
+                    if (reason) void act('recover', { day: b.id, sid: x.sid, reason });
+                  }}
+                >
+                  ยืนยันผู้ตกหล่น
+                </button>
+              )}
+            </article>
+          );
+        })}
+        <nav>
+          <button disabled={!page} onClick={() => go(page - 1)}>
+            ก่อนหน้า
+          </button>
+          <button disabled={people.length <= (page + 1) * 25} onClick={() => go(page + 1)}>
+            ถัดไป
+          </button>
+        </nav>
+      </details>
+      <details>
+        <summary>จุดสแกน · {scanners.length} รายการ</summary>
+        {scanners.map((x) => (
+          <article key={x.actor + x.did}>
+            <b>
+              {x.name} · {x.enabled ? (x.online ? 'ออนไลน์' : 'ออฟไลน์') : 'ระงับแล้ว'}
+            </b>
+            <small>
+              {date(lookup(x.did).day)} · {x.faculty || 'ทุกคณะ'} · {x.sport || 'ทุกกีฬา'} ·{' '}
+              {x.cat ? poolName[x.cat] : 'ทุกกลุ่ม'}
+            </small>
+            สำเร็จ {x.ok} · ซ้ำ {x.dup} · ไม่ผ่าน {x.fail}
+            {x.enabled && (
+              <button
+                onClick={() => {
+                  if (confirm('ระงับ ' + x.name + ' วันนี้?'))
+                    void act('assign', { day: x.did, sid: x.sid, enabled: false });
+                }}
+              >
+                ระงับสิทธิ์
+              </button>
+            )}
+          </article>
+        ))}
+      </details>
+      <details>
+        <summary>ประวัติล่าสุด · คำเตือน {logs.filter((x) => x.alert).length}</summary>
+        <div className="max-h-80 overflow-auto">
+          {logs.map((x, i) => (
+            <p key={i}>
+              {time(x.at)} · {x.actor} {x.student} {x.action} {x.detail} <b className="text-red-700">{x.alert}</b>
+            </p>
+          ))}
+        </div>
+      </details>
+    </>
+  );
+}
