@@ -176,7 +176,9 @@ export default function Meets({ token, role, stop }: { token: string; role: stri
     wait(true);
     tell('');
     try {
-      const result = await api(token, action, { event: id, ...p });
+      // A draft gets its UUID from PostgreSQL. An empty string cannot be cast to uuid.
+      if (action !== 'create' && !id) throw Error('กรุณาเลือกกิจกรรมก่อนบันทึก');
+      const result = await api(token, action, action === 'create' ? p : { ...p, event: id });
       await reload();
       if (action === 'create') {
         create(false);
