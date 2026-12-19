@@ -6,6 +6,9 @@ import { createPortal } from 'react-dom';
 import { Activity, History, Printer, Star } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
+export const isCloudEventId = (value: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+
 type Access = { token: string; eventId: string };
 const time = (v: string) => new Date(v).toLocaleString('th-TH', {timeZone:'Asia/Bangkok'});
 const button = 'min-h-11 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
@@ -65,7 +68,7 @@ export function ScanHistory({token,eventId,change}:Access & {change:unknown}) {
     return ()=>window.removeEventListener('aru-scan-failure',receive);
   },[eventId]);
   useEffect(()=>{
-    if (!open || !supabase) return;
+    if (!open || !supabase || !token || !isCloudEventId(eventId)) return;
     let current=true;
     void supabase.rpc('ops_history',{p_token:token,p_event:eventId}).then(({data,error})=>{
       if (current) {if(data)setRows(data);setError(!!error);}
@@ -151,7 +154,7 @@ export function Monitor({token,eventId,event}:Access & {event:EventInfo}) {
   const [failed,setFailed]=useState(false);
   useEffect(()=>{
     const client=supabase;
-    if (!client || !token || !eventId) return;
+    if (!client || !token || !isCloudEventId(eventId)) return;
     let active=true,running=false;
     async function load(){
       if (document.hidden || running) return;
@@ -166,7 +169,7 @@ export function Monitor({token,eventId,event}:Access & {event:EventInfo}) {
     document.addEventListener('visibilitychange',load);
     return ()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',load);};
   },[token,eventId]);
-  if (!token || !eventId) return null;
+  if (!token || !isCloudEventId(eventId)) return null;
   if (!stats) return <p role="status" className={failed?undefined:"ep-skeleton"}>{failed?'โหลดข้อมูลกิจกรรมไม่ได้ กรุณาตรวจสอบการเชื่อมต่อและเวอร์ชันฐานข้อมูล':'กำลังโหลดข้อมูลกิจกรรม…'}</p>;
   const a=stats.attendance,f=stats.feedback;
   const counts:[string,string|number][]=[

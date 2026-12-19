@@ -31,7 +31,7 @@ import {CameraTools} from './camera-tools';
 import { MobileSection } from './mobile-section';
 import {Trophy, TriangleAlert, Camera, CameraOff, Save, Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Award, Bell, BookOpen, Building2, Calendar, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clipboard, Clock3, Download, ExternalLink, Eye, FileSpreadsheet, FileUp, Filter, Gauge, GraduationCap, Layers, LayoutDashboard, Loader2, Lock, LogOut, MapPin, Menu, Phone, Plus, QrCode, RefreshCw, ScanLine, Search, Settings2, ShieldCheck, Sparkles, Ticket, Trash2, Unlock, UserCheck, Users, UserX, X, Zap } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import { NetworkStatus, ScanHistory, Survey, Monitor as EventMonitor, localScanFailure } from './operations';
+import { NetworkStatus, ScanHistory, Survey, Monitor as EventMonitor, isCloudEventId, localScanFailure } from './operations';
 import { bannerBackground, bannerWarning } from '@/lib/event-banner';
 import { soundEngine } from '@/lib/sound';
 import { ARU_CATALOG } from '@/lib/aru-catalog';
@@ -62,6 +62,10 @@ const initialStore: Store = {
   ],
   regs: [{ event_id: 'evt-aru-01', user_id: demoUser.id, status: 'REGISTERED', passcode: 'ARU-69-K8P2' }, { event_id: 'evt-aru-02', user_id: demoUser.id, status: 'ATTENDING', passcode: 'ARU-68-P4M9', checkin_at: new Date().toISOString() }, { event_id: 'evt-aru-01', user_id: 'stu-6908871', status: 'REGISTERED' }],
   codes: [{ event_id: 'evt-aru-01', code: 'ARU-R-1001', is_reserve: true }, { event_id: 'evt-aru-01', code: 'ARU-R-1002', is_reserve: true }, { event_id: 'evt-aru-01', code: 'ARU-R-1003', is_reserve: true }, { event_id: 'evt-aru-02', code: 'ARU-R-2001', is_reserve: true }]
+};
+const noEvent: Event = {
+  id: '', title: 'ยังไม่มีกิจกรรม', location: '', activity_hours: 0, status: 'CLOSED',
+  redirect_url_year1: '', scan_mode: 'CHECKIN',
 };
 const storeKey = 'aru-event-demo-v1';
 
@@ -99,13 +103,13 @@ export default function Home() {
 
 function EventPass() {
   const offlineScanner = !isSupabaseConfigured && process.env.NEXT_PUBLIC_OFFLINE_SCANNER === 'true';
-  const [store, setStore] = useState<Store>(initialStore);
+  const [store, setStore] = useState<Store>(() => isSupabaseConfigured ? workspaceStore({}) : initialStore);
   const [academicCatalog, setAcademicCatalog] = useState<AcademicFaculty[]>(defaultAcademicCatalog);
   const [user, setUser] = useState<User | null>(offlineScanner ? staffUser : null);
   const [sessionToken, setSessionToken] = useState('');
   const [view, setView] = useState<'home' | 'qr' | 'codes' | 'activities' | 'studentStats' | 'scanner' | 'admin' | 'event'>(offlineScanner ? 'scanner' : 'home');
-  const [activeEvent, setActiveEvent] = useState('evt-aru-01');
-  const [selectedEvent, setSelectedEvent] = useState('evt-aru-01');
+  const [activeId, setActiveEvent] = useState('');
+  const [selectedId, setSelectedEvent] = useState('');
   const [flash, setFlash] = useState<'success' | 'checkout' | 'error' | ''>('');
   const [scanMessage, setScanMessage] = useState<{ ok: boolean; duplicate?:boolean; title: string; detail: string } | null>(null);
   const [recoveryScan, setRecoveryScan] = useState(false);
@@ -117,6 +121,7 @@ function EventPass() {
   const [toast, setToast] = useState('');
   const [loginError, setLoginError] = useState('');
   const [workspaceReady, setWorkspaceReady] = useState(false);
+  const [restoreStatus, setRestoreStatus] = useState<'idle' | 'loading' | 'failed'>('idle');
   const [scanInput, setScanInput] = useState('');
   const [copied, setCopied] = useState(false);
   const [importError, setImportError] = useState('');
@@ -129,6 +134,11 @@ function EventPass() {
   const [walkinFaculty, setWalkinFaculty] = useState('');
   const [walkinMajor, setWalkinMajor] = useState('');
   const [mobileNav, setMobileNav] = useState(false);
+  // Keep the RPC target and displayed event in sync even after a workspace refresh.
+  const selected = store.events.find(e => e.id === selectedId) ?? store.events[0] ?? noEvent;
+  const currentEvent = store.events.find(e => e.id === activeId) ?? store.events[0] ?? noEvent;
+  const selectedEvent = selected.id;
+  const activeEvent = currentEvent.id;
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [view, activeEvent]);
   const lastCamera=useRef('');
   const scannerRef = useRef<{ clear: () => void | Promise<void>; stop: () => Promise<void> } | null>(null);
@@ -136,8 +146,6 @@ function EventPass() {
   const loadingRef = useRef(false);
   const storeRef = useRef(store);
   storeRef.current = store;
-  const selected = store.events.find(e => e.id === selectedEvent) || store.events[0] || initialStore.events[0];
-  const currentEvent = store.events.find(e => e.id === activeEvent) || store.events[0] || initialStore.events[0];
   const [deviceModes, setDeviceModes] = useState<Record<string, Event['scan_mode']>>({});
   useEffect(() => {
     try {
@@ -218,17 +226,81 @@ function EventPass() {
     return !error && data?.success && Array.isArray(data.events) ? data.events as EventDashboardRow[] : [];
   }, [sessionToken]);
 
-  useEffect(() => { setStore(readStore()); localStorage.removeItem('aru-user-v1'); const session = sessionStorage.getItem('aru-user-v1'); if (session) { try { const saved=JSON.parse(session) as User;setUser(saved);if(saved.role==='ADMIN')setView('admin');if(saved.role==='STAFF'||saved.role==='CLUB')setView('scanner'); } catch { sessionStorage.removeItem('aru-user-v1') } } const token = sessionStorage.getItem('aru-session-token') || ''; setSessionToken(token); if (token && supabase) { void supabase.rpc('load_workspace', { p_session_token: token }).then(({ data, error }) => { if (!error && data?.success) { setWorkspaceReady(true); setStore(workspaceStore(data)); setAcademicCatalog(workspaceCatalog(data)); if (data.user) { setUser(data.user as User); if(data.user.role==='CLUB')setView('scanner'); sessionStorage.setItem('aru-user-v1', JSON.stringify(data.user)); } if (data.events?.[0]) { setSelectedEvent(data.events[0].id); setActiveEvent(data.events[0].id); } } else if (!error && data?.success === false) expireSession(token); }); } }, [expireSession]);
-  useEffect(() => { try { localStorage.setItem(storeKey, JSON.stringify(store)); } catch { } }, [store]);
+  const openWorkspace = useCallback((token: string, account: User,
+    data: Parameters<typeof workspaceStore>[0] & { academic_catalog?: unknown }) => {
+    const next = workspaceStore(data);
+    const first = next.events[0]?.id ?? '';
+    sessionStorage.setItem('aru-user-v1', JSON.stringify(account));
+    sessionStorage.setItem('aru-session-token', token);
+    setStore(next);
+    setAcademicCatalog(workspaceCatalog(data));
+    setSelectedEvent(first);
+    setActiveEvent(first);
+    setUser(account);
+    setView(account.role === 'ADMIN' ? 'admin' : account.role === 'STUDENT' ? 'home' : 'scanner');
+    setSessionToken(token);
+    setWorkspaceReady(true);
+  }, []);
+
+  useEffect(() => {
+    localStorage.removeItem('aru-user-v1');
+    if (!supabase) {
+      setStore(readStore());
+      const session = sessionStorage.getItem('aru-user-v1');
+      if (session) {
+        try {
+          const saved = JSON.parse(session) as User;
+          setUser(saved);
+          if (saved.role === 'ADMIN') setView('admin');
+          if (saved.role === 'STAFF' || saved.role === 'CLUB') setView('scanner');
+        } catch { sessionStorage.removeItem('aru-user-v1'); }
+      }
+      return;
+    }
+
+    // Don't mount account-specific views or start polling with a cached user and demo events.
+    const token = sessionStorage.getItem('aru-session-token') || '';
+    if (!token) return;
+    let cancelled = false;
+    const client = supabase;
+    setRestoreStatus('loading');
+    async function restore() {
+      try {
+        const { data, error } = await client.rpc('load_workspace', { p_session_token: token });
+        if (cancelled) return;
+        if (sessionStorage.getItem('aru-session-token') !== token) {
+          setRestoreStatus('idle');
+          return;
+        }
+        if (!error && data?.success === false) {
+          expireSession(token);
+        } else if (!error && data?.success && data.user) {
+          openWorkspace(token, data.user, data);
+        } else {
+          setRestoreStatus('failed');
+          return;
+        }
+        setRestoreStatus('idle');
+      } catch {
+        if (!cancelled) setRestoreStatus('failed');
+      }
+    }
+    void restore();
+    return () => { cancelled = true; };
+  }, [expireSession, openWorkspace]);
+  useEffect(() => {
+    if (isSupabaseConfigured) return;
+    try { localStorage.setItem(storeKey, JSON.stringify(store)); } catch { }
+  }, [store]);
   useEffect(() => { if (!mobileNav) return; const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileNav(false); }; window.addEventListener('keydown', close); return () => window.removeEventListener('keydown', close); }, [mobileNav]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2800); return () => clearTimeout(t) }, [toast]);
   useEffect(() => {
     const client = supabase;
     if (!sessionToken || !client) return;
-    const heartbeat = () => { if (document.hidden) return; const eventId = view === 'scanner' ? activeEvent : null; void client.rpc('heartbeat_session', { p_session_token: sessionToken, p_active_event_id: eventId }).then(({ data, error }) => { if (!error && data?.success === false) expireSession(sessionToken); }); };
+    const heartbeat = () => { if (document.hidden) return; const eventId = view === 'scanner' && centralScanner && isCloudEventId(activeEvent) ? activeEvent : null; void client.rpc('heartbeat_session', { p_session_token: sessionToken, p_active_event_id: eventId }).then(({ data, error }) => { if (!error && data?.success === false) expireSession(sessionToken); }); };
     heartbeat(); const timer = window.setInterval(heartbeat, 60000); const onVisible = () => { if (!document.hidden) heartbeat(); }; document.addEventListener('visibilitychange', onVisible);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
-  }, [sessionToken, view, activeEvent, selectedEvent, expireSession]);
+  }, [sessionToken, view, activeEvent, centralScanner, expireSession]);
   useEffect(() => {
     if (!scannerLocked) return;
     const previousOverflow = document.body.style.overflow;
@@ -333,9 +405,16 @@ function EventPass() {
       const { data, error } = login.error?.code === 'PGRST202' ? await supabase.rpc('login_device', credentials) : login;
       setSaving(false);
       if (error || !data?.success) { setLoginError(data?.message || error?.message || 'เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบเครือข่ายแล้วลองอีกครั้ง'); return; }
-      const cloudUser = data.user as User;
-      const actualRole = cloudUser.role;
-      const token = String(data.session_token || ''); const { data: workspace, error: workspaceError } = data.workspace ? { data: data.workspace, error: null } : await supabase.rpc('load_workspace', { p_session_token: token }); if (workspaceError || !workspace?.success) { setToast(workspace?.message || 'โหลดข้อมูลบัญชีไม่สำเร็จ'); return; } setWorkspaceReady(true); setStore(workspaceStore(workspace)); setAcademicCatalog(workspaceCatalog(workspace)); if (workspace.events?.[0]) { setSelectedEvent(workspace.events[0].id); setActiveEvent(workspace.events[0].id); } const loadedUser = { ...cloudUser, ...workspace.user } as User; setUser(loadedUser); sessionStorage.setItem('aru-user-v1', JSON.stringify(loadedUser)); sessionStorage.setItem('aru-session-token', token); setSessionToken(token); setView(actualRole === 'STAFF' || actualRole === 'CLUB' ? 'scanner' : actualRole === 'ADMIN' ? 'admin' : 'home'); return;
+      const token = String(data.session_token || '');
+      const { data: workspace, error: workspaceError } = data.workspace
+        ? { data: data.workspace, error: null }
+        : await supabase.rpc('load_workspace', { p_session_token: token });
+      if (workspaceError || !workspace?.success || !token || !(workspace.user || data.user)) {
+        setToast(workspace?.message || 'โหลดข้อมูลบัญชีไม่สำเร็จ');
+        return;
+      }
+      openWorkspace(token, { ...data.user, ...workspace.user }, workspace);
+      return;
     }
     const picked = demoUser; sessionStorage.removeItem('aru-session-token'); setSessionToken('');
     setUser(picked); sessionStorage.setItem('aru-user-v1', JSON.stringify(picked)); setView('home'); setToast('เข้าสู่โหมดนักศึกษาตัวอย่างแล้ว');
@@ -686,6 +765,21 @@ function EventPass() {
     await refreshWorkspace();
     setToast(`ผูกรายชื่อเข้ากิจกรรมสำเร็จ ${data.enrolled_count.toLocaleString()} คน (สถานะ: รอสแกนเข้างาน โดยยังไม่ตัด Passcode)`);
   }
+
+  if (restoreStatus !== 'idle') return (
+    <main className="canvas-grid grid min-h-screen place-items-center p-5">
+      <div className="bento w-full max-w-sm p-6 text-center text-sm text-slate-700">
+        {restoreStatus === 'loading' ? (
+          <p role="status"><Loader2 size={18} className="mr-2 inline animate-spin" />กำลังโหลดข้อมูลบัญชี…</p>
+        ) : (
+          <>
+            <p role="alert">โหลดข้อมูลบัญชีไม่ได้ กรุณาตรวจสอบการเชื่อมต่อ</p>
+            <button className="action-primary mt-4" onClick={() => window.location.reload()}>ลองอีกครั้ง</button>
+          </>
+        )}
+      </div>
+    </main>
+  );
 
   return <main className={cx("canvas-grid app-shell min-h-screen px-3 pb-8 pt-3 sm:px-6 sm:pt-5 lg:px-10", user?.role === 'STUDENT' && 'has-student-nav')}>
     <header className="glass app-header sticky top-3 z-50 mx-auto flex max-w-[1440px] items-center justify-between rounded-full border border-white/80 px-4 py-2.5 shadow-[0_12px_45px_rgba(52,61,78,.07)] sm:px-6">
@@ -2112,7 +2206,7 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
       </section>
       <Analytics total={regs.length} entered={regs.filter(r=>r.status!=='REGISTERED').length} complete={completed}
         visits={adminVisits} codes={eventCodes.length} issued={eventCodes.filter(c=>!!c.assigned_to).length}/>
-      <EventMonitor key={selectedEventId} token={sessionToken} eventId={selectedEventId} event={selectedEvent} />
+      {selectedEventId && <EventMonitor key={selectedEventId} token={sessionToken} eventId={selectedEventId} event={selectedEvent} />}
       <section className="bento p-5 sm:p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
