@@ -1,5 +1,4 @@
 .ep-student-heading,
-.ep-login-guide,
 .ep-list-label {
   display: none;
 }
@@ -73,7 +72,7 @@
     gap: 10px;
     width: 100%;
   }
-  .ep-admin-switch > :is(button, a) {
+  .ep-admin-switch > button {
     flex: none;
     display: flex;
     align-items: center;
@@ -86,11 +85,6 @@
     color: white;
     font-weight: 700;
     font-size: 0.83rem;
-  }
-  .ep-admin-switch > a {
-    background: white;
-    border: 1px solid var(--edge);
-    color: var(--wine);
   }
   #admin-shortcuts[data-expanded='true'] {
     padding: 12px;
@@ -274,6 +268,16 @@
     font-size: 0.8rem;
     margin: 2px 0 0;
     line-height: 1.55;
+  }
+  .meet .meet-item > nav.ep-club-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .meet .ep-club-tabs > button {
+    padding: 6px;
+    font-size: 0.83rem;
+    line-height: 1.45;
   }
   .meet .meet-title + nav:has(> button:only-child) {
     display: none;
@@ -505,17 +509,6 @@
   }
   .app-shell .login-panel > div:empty {
     display: none;
-  }
-  .app-shell .login-panel .ep-login-guide {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    min-height: 44px;
-    margin-top: 6px;
-    font-size: 0.85rem;
-    color: var(--wine);
-    font-weight: 700;
   }
   .admin-workspace h2.text-lg,
   .student-home h2.text-lg,

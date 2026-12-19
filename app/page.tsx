@@ -761,8 +761,8 @@ function EventPass() {
               {mobileNav ? <X size={17} /> : <Menu size={17} />}
             </button>
 
-            {user.role !== 'ADMIN' && (
-              <a href="/guide" target="_blank" rel="noopener noreferrer" className="hidden xl:flex items-center justify-center rounded-full bg-slate-100 h-11 w-11 text-slate-700 hover:bg-amber-100" aria-label="คู่มือการใช้งาน" title="คู่มือการใช้งาน">
+            {user.role === 'STAFF' && workspaceReady && (
+              <a href="/guide" className="hidden xl:flex items-center justify-center rounded-full bg-slate-100 h-11 w-11 text-slate-700 hover:bg-amber-100" aria-label="คู่มือการใช้งาน" title="คู่มือการใช้งาน">
                 <BookOpen size={18} />
               </a>
             )}
@@ -810,7 +810,7 @@ function EventPass() {
         </div>
 
         <div className="mt-3 grid gap-2">
-          <a href="/guide" target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center gap-2 rounded-2xl bg-slate-100 px-4 text-sm font-bold text-slate-700"><BookOpen size={16} /> คู่มือการใช้งาน</a>
+          {user.role === 'STAFF' && workspaceReady && <a href="/guide" className="flex min-h-11 items-center gap-2 rounded-2xl bg-slate-100 px-4 text-sm font-bold text-slate-700"><BookOpen size={16} /> คู่มือการใช้งาน</a>}
           {user.role === 'STUDENT' && (
             <>
               <NavButton active={view === 'home'} icon={<LayoutDashboard size={16} />} theme="rose" onClick={() => { setView('home'); setMobileNav(false); }}>
@@ -1044,7 +1044,6 @@ function Landing({ enterAs, saving, loginError }: { enterAs: () => void; saving:
       </form>
       <div className="mt-6 border-t border-slate-100 pt-2"><LoginHelp loginFailed={loginError.includes('รหัสผ่านไม่ถูกต้อง')} /></div>
       <p className="mt-6 text-center text-sm leading-6 text-slate-500">สำหรับนักศึกษา สตาฟ และผู้ดูแลระบบ</p>
-      <a className="ep-login-guide" href="/guide" target="_blank" rel="noopener noreferrer"><BookOpen size={17} />คู่มือการใช้งาน</a>
     </section>
   </div>;
 }
@@ -1976,7 +1975,7 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
       <div className="ep-admin-switch">
         <MobileSection label="เมนูผู้ดูแลระบบ" items={adminSections} value={adminTab}
           onChange={tab => {setAdminTab(tab); showActions(false);}} />
-        {adminTab === 'multi' ? <a href="/guide#admin" rel="noopener noreferrer" target="_blank"><BookOpen size={18}/> คู่มือ</a> :
+        {adminTab !== 'multi' &&
           <button type="button" aria-expanded={quickActions} aria-controls="admin-shortcuts" onClick={()=>showActions(!quickActions)}>
             {quickActions ? <X size={18}/> : <Plus size={18}/>}{quickActions ? 'ปิด' : 'เพิ่มเติม'}
           </button>}
@@ -1985,7 +1984,6 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
         <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">{adminTab==='multi'?'จัดการกิจกรรมหลายวัน':'พื้นที่ผู้ดูแลระบบ'}</h1>
       </div>
       <div id="admin-shortcuts" data-expanded={quickActions} className="flex min-w-0 flex-wrap gap-2">
-        <a href="/guide#admin" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-amber-50 px-4 py-2 text-sm font-bold text-amber-950 ring-1 ring-inset ring-amber-200 hover:bg-amber-100"><BookOpen size={16} /> คู่มือการใช้งาน</a>
         {adminTab !== 'multi' && <>
         <button onClick={openStaff} className="flex items-center gap-2 rounded-full border border-slate-200 bg-white min-h-11 px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:border-[#7c0a02] hover:text-[#7c0a02]">
           <Users size={14} />
@@ -2008,7 +2006,7 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
         </button>
       ))}
     </nav>
-    {adminTab==='multi'&&<Meets role="ADMIN" token={sessionToken} stop={()=>{}}/>}
+    {adminTab==='multi'&&<Meets role="ADMIN" accounts={store.users} token={sessionToken} stop={()=>{}}/>}
     {adminTab !== 'multi' && adminTab !== 'users' && adminTab !== 'catalog' && (
       <label className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm font-bold text-slate-700 sm:flex-row sm:items-center sm:gap-5">
         <span>กิจกรรมที่เลือก</span>

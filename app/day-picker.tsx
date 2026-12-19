@@ -61,7 +61,6 @@ const legend = [
   ['off', 'ปิด'],
   ['picked', 'เลือกแล้ว'],
   ['mine', 'สมัครแล้ว'],
-  ['remove', 'รอยกเลิก'],
 ] as const;
 const fixed = (d: Schedule, now: number) =>
   d.closed ||
@@ -107,7 +106,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
       stamp: x.mine?.stamp || undefined,
     };
   const selected = days.filter((x) => choice(x).cat);
-  const rows = Object.values(edits).sort((a, b) => a.cat - b.cat);
+  const rows = Object.values(edits);
   const invalid = days.find((x) => {
     const v = edits[x.day];
     return (
@@ -120,8 +119,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
   });
   const active = choice(d);
   function update(x: Schedule, k: number, sports: string[], next = { ...edits }) {
-    if (k === 0 && !booked(x)) delete next[x.day];
-    else next[x.day] = { cat: k, date: x.day, sports, stamp: x.mine?.stamp || undefined };
+    next[x.day] = { cat: k, date: x.day, sports, stamp: x.mine?.stamp || undefined };
     return next;
   }
   function pick(x: Schedule, k: number) {
@@ -151,10 +149,6 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
       else pick(x, cat);
       return;
     }
-    if (edits[x.day]?.cat === 0) {
-      resetDay(x.day);
-      return;
-    }
     if (!signed) return;
     const date = fmt(x.day, { dateStyle: 'long' });
     if (!window.confirm('ยืนยันยกเลิกการสมัครเฉพาะวันที่ ' + date + ' หรือไม่?')) return;
@@ -179,7 +173,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
     );
   }
   function tone(x: Schedule): (typeof legend)[number][0] {
-    if (edits[x.day] && !conflict(x)) return choice(x).cat ? 'picked' : 'remove';
+    if (edits[x.day] && !conflict(x)) return 'picked';
     if (booked(x)) return 'mine';
     if (locked(x)) return 'off';
     if (full(x, cat - 1)) return 'full';
@@ -205,11 +199,6 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
       login?.();
       return;
     }
-    if (
-      rows.some((x) => !x.cat) &&
-      !window.confirm('ยืนยันยกเลิก ' + rows.filter((x) => !x.cat).length + ' วัน และบันทึกการเปลี่ยนแปลง?')
-    )
-      return;
     if (await persist(rows)) {
       change({});
       tell('บันทึกแล้ว ตรวจสอบสถานะรายวันได้ที่ “วันของฉัน”');
@@ -296,12 +285,12 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
                 if (!x) return <span key={i}>{i + 1}</span>;
                 const t = tone(x),
                   visible =
-                    filter === 'all' || (filter === 'mine' ? booked(x) : !locked(x) && !full(x, cat - 1));
+                    filter === 'all' ||
+                    (filter === 'mine' ? booked(x) : !locked(x) && (!full(x, cat - 1) || !!edits[x.day]));
                 const state = legend.find((l) => l[0] === t)![1];
                 let action = '';
                 if (!preview && !locked(x) && !conflict(x)) {
-                  if (t === 'remove') action = ' แตะเพื่อคืนค่า';
-                  else if (booked(x)) action = ' แตะเพื่อยกเลิกการสมัคร';
+                  if (booked(x)) action = ' แตะเพื่อยกเลิกการสมัคร';
                   else if (t === 'picked') action = ' แตะเพื่อเอาออก';
                 }
                 return (
@@ -322,7 +311,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
                       <Check />
                     ) : t === 'off' ? (
                       <LockKeyhole />
-                    ) : t === 'remove' || t === 'full' ? (
+                    ) : t === 'full' ? (
                       <X />
                     ) : t === 'low' ? (
                       <b>!</b>
@@ -337,11 +326,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
           <div className="ep-calendar-foot">
             <div className="ep-legend">
               {legend.map(([k, v]) => (
-                <span
-                  key={k}
-                  data-present={displayedTones.has(k)}
-                  hidden={k === 'remove' && !displayedTones.has(k)}
-                >
+                <span key={k} data-present={displayedTones.has(k)}>
                   <i data-tone={k} />
                   {v}
                 </span>
@@ -461,19 +446,11 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
               ))}
             </div>
           )}
-          {!preview && !locked(d) && !conflict(d) && !!active.cat && (
-            <button type="button" className="light" onClick={() => change(update(d, 0, []))}>
-              <X size={16} />
-              {booked(d) ? 'ยกเลิกวันนี้' : 'เอาวันนี้ออก'}
-            </button>
-          )}
           {edits[d.day] && (
             <small>
               {conflict(d)
                 ? 'พบรายการเดิม โปรดตรวจสอบก่อนบันทึก'
-                : !active.cat
-                  ? 'รอยืนยันยกเลิก'
-                  : 'รอบันทึก · ' + (active.cat === 1 ? 'ผู้ชม' : active.sports.join(', ') || 'กรุณาเลือกกีฬา')}
+                : 'รอบันทึก · ' + (active.cat === 1 ? 'ผู้ชม' : active.sports.join(', ') || 'กรุณาเลือกกีฬา')}
             </small>
           )}
         </article>

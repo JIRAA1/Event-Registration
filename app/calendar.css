@@ -103,10 +103,6 @@
   --bg: #ffe3e4;
   --fg: #a11b31;
 }
-.ep-picker [data-tone='remove'] {
-  --bg: #ffedd5;
-  --fg: #9a3412;
-}
 .ep-picker [data-tone='off'] {
   --bg: #eef1f5;
   --fg: #59687c;
@@ -344,9 +340,6 @@
     justify-content: space-between;
     gap: 6px;
     margin: 8px 0 4px;
-  }
-  .ep-picker .ep-legend i[data-tone='remove'] {
-    background: #c2410c;
   }
   .ep-picker .ep-legend i[data-tone='full'] {
     background: #f08b99;
