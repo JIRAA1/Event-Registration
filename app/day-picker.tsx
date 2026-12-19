@@ -61,6 +61,7 @@ const legend = [
   ['off', 'ปิด'],
   ['picked', 'เลือกแล้ว'],
   ['mine', 'สมัครแล้ว'],
+  ['remove', 'รอยกเลิก'],
 ] as const;
 const fixed = (d: Schedule, now: number) =>
   d.closed ||
@@ -133,10 +134,35 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
     change(update(x, k, k === 2 && choice(x).cat === 2 ? choice(x).sports : []));
     tell('');
   }
-  function chooseDay(x: Schedule) {
+  function resetDay(day: string) {
+    change((current) => {
+      const next = { ...current };
+      delete next[day];
+      return next;
+    });
+    tell('');
+  }
+  async function chooseDay(x: Schedule) {
     select(x.day);
     tell('');
-    if (!choice(x).cat && !booked(x)) pick(x, cat);
+    if (pending.current || preview || locked(x) || conflict(x)) return;
+    if (!booked(x)) {
+      if (choice(x).cat) resetDay(x.day);
+      else pick(x, cat);
+      return;
+    }
+    if (edits[x.day]?.cat === 0) {
+      resetDay(x.day);
+      return;
+    }
+    if (!signed) return;
+    const date = fmt(x.day, { dateStyle: 'long' });
+    if (!window.confirm('ยืนยันยกเลิกการสมัครเฉพาะวันที่ ' + date + ' หรือไม่?')) return;
+    // Submit only this booking, leaving other dates (including incomplete sports choices) untouched.
+    if (await persist([{ date: x.day, cat: 0, sports: [], stamp: x.mine?.stamp }])) {
+      resetDay(x.day);
+      tell('ยกเลิกวันที่ ' + date + ' แล้ว');
+    }
   }
   function chooseAll() {
     const next = { ...edits };
@@ -152,7 +178,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
       cat === 2 ? 'ตรวจสอบชนิดกีฬาให้ครบทุกวันที่เลือก' : 'เลือกเฉพาะวันที่มีที่ว่าง ตามจำนวนวันที่สมัครได้',
     );
   }
-  function tone(x: Schedule) {
+  function tone(x: Schedule): (typeof legend)[number][0] {
     if (edits[x.day] && !conflict(x)) return choice(x).cat ? 'picked' : 'remove';
     if (booked(x)) return 'mine';
     if (locked(x)) return 'off';
@@ -184,13 +210,17 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
       !window.confirm('ยืนยันยกเลิก ' + rows.filter((x) => !x.cat).length + ' วัน และบันทึกการเปลี่ยนแปลง?')
     )
       return;
+    if (await persist(rows)) {
+      change({});
+      tell('บันทึกแล้ว ตรวจสอบสถานะรายวันได้ที่ “วันของฉัน”');
+    }
+  }
+  async function persist(changes: Choice[]) {
+    if (pending.current) return false;
     pending.current = true;
     wait(true);
     try {
-      if (await save(rows)) {
-        change({});
-        tell('บันทึกแล้ว ตรวจสอบสถานะรายวันได้ที่ “วันของฉัน”');
-      }
+      return await save(changes);
     } finally {
       pending.current = false;
       wait(false);
@@ -225,7 +255,9 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
           ))}
         </div>
       )}
-      <small className="ep-calendar-hint">แตะวันที่ต้องการเพื่อเลือก และดูที่ว่างรายวัน</small>
+      {!preview && e.accepting && (
+        <small className="ep-calendar-hint">แตะวันเพื่อเลือก แตะซ้ำเพื่อเอาออก</small>
+      )}
       <div className="ep-columns">
         <div>
           <div className="ep-month" data-single={months.length === 1}>
@@ -265,14 +297,20 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
                 const t = tone(x),
                   visible =
                     filter === 'all' || (filter === 'mine' ? booked(x) : !locked(x) && !full(x, cat - 1));
-                const state = legend.find((l) => l[0] === t)?.[1] || 'รอยกเลิก';
+                const state = legend.find((l) => l[0] === t)![1];
+                let action = '';
+                if (!preview && !locked(x) && !conflict(x)) {
+                  if (t === 'remove') action = ' แตะเพื่อคืนค่า';
+                  else if (booked(x)) action = ' แตะเพื่อยกเลิกการสมัคร';
+                  else if (t === 'picked') action = ' แตะเพื่อเอาออก';
+                }
                 return (
                   <button
                     key={i}
                     type="button"
                     data-tone={t}
                     disabled={!visible}
-                    aria-label={x.day + ' ' + state}
+                    aria-label={x.day + ' ' + state + action}
                     aria-current={d === x ? 'date' : undefined}
                     aria-pressed={!!choice(x).cat}
                     onClick={() => chooseDay(x)}
@@ -299,7 +337,11 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
           <div className="ep-calendar-foot">
             <div className="ep-legend">
               {legend.map(([k, v]) => (
-                <span key={k} data-present={displayedTones.has(k)}>
+                <span
+                  key={k}
+                  data-present={displayedTones.has(k)}
+                  hidden={k === 'remove' && !displayedTones.has(k)}
+                >
                   <i data-tone={k} />
                   {v}
                 </span>
@@ -344,15 +386,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
           </small>
           {extra?.(d)}
           {edits[d.day] && (conflict(d) || locked(d)) && (
-            <button
-              className="light"
-              onClick={() => {
-                const rest = { ...edits };
-                delete rest[d.day];
-                change(rest);
-                tell('');
-              }}
-            >
+            <button className="light" onClick={() => resetDay(d.day)}>
               คืนค่าใบสมัครวันนี้
             </button>
           )}
@@ -408,7 +442,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
                 <label key={game}>
                   <input
                     type="checkbox"
-                    disabled={locked(d)}
+                    disabled={preview || locked(d)}
                     checked={active.sports.includes(game)}
                     onChange={(ev) =>
                       change(
@@ -427,7 +461,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
               ))}
             </div>
           )}
-          {!locked(d) && !!active.cat && (
+          {!preview && !locked(d) && !conflict(d) && !!active.cat && (
             <button type="button" className="light" onClick={() => change(update(d, 0, []))}>
               <X size={16} />
               {booked(d) ? 'ยกเลิกวันนี้' : 'เอาวันนี้ออก'}

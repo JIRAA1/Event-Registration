@@ -99,10 +99,13 @@
   --bg: #fff0c6;
   --fg: #8e4404;
 }
-.ep-picker [data-tone='full'],
-.ep-picker [data-tone='remove'] {
+.ep-picker [data-tone='full'] {
   --bg: #ffe3e4;
   --fg: #a11b31;
+}
+.ep-picker [data-tone='remove'] {
+  --bg: #ffedd5;
+  --fg: #9a3412;
 }
 .ep-picker [data-tone='off'] {
   --bg: #eef1f5;
@@ -245,13 +248,14 @@
 @media (max-width: 640px) {
   .meet .ep-picker {
     padding-top: 0;
+    font-size: 0.875rem;
   }
   .ep-picker .ep-heading {
     margin: 0 0 14px;
   }
   .meet .ep-heading h2 {
     color: var(--ink);
-    font-size: 1.06rem;
+    font-size: 0.96rem;
   }
   .ep-heading h2 svg {
     color: var(--wine);
@@ -263,9 +267,31 @@
     font-weight: 500;
   }
   .ep-picker .ep-roles {
-    margin: 0 0 18px;
+    margin: 0 0 10px;
   }
-  .meet .ep-picker .ep-calendar-hint,
+  .meet .ep-picker .ep-calendar-hint {
+    margin: 0 0 10px;
+    text-align: center;
+    color: #56667c;
+  }
+  .ep-picker .ep-month {
+    font-size: 0.92rem;
+  }
+  .meet .ep-picker small,
+  .ep-picker .ep-heading > span,
+  .ep-picker .ep-seat span:last-child {
+    font-size: 0.8rem;
+  }
+  .meet .ep-picker :is(.ep-roles, .ep-capacity) button {
+    font-size: 0.84rem;
+  }
+  .ep-picker .ep-days > span {
+    font-size: 0.78rem;
+  }
+  .meet .ep-picker .ep-days button[data-tone] {
+    touch-action: manipulation;
+    font-size: 0.875rem;
+  }
   .ep-picker .ep-month[data-single='true'] button,
   .ep-legend span[data-present='false'],
   .ep-picker .ep-tools[data-expanded='false'],
@@ -275,7 +301,7 @@
   }
   .ep-picker .ep-month[data-single='true'] {
     justify-content: center;
-    margin-bottom: 8px;
+    margin-bottom: 3px;
   }
   .ep-days {
     gap: 5px;
@@ -303,11 +329,14 @@
     background: #38a582;
   }
   .ep-picker .ep-days button[aria-current] {
-    outline: 1px solid #ac7f87;
+    outline: 1px solid #a2acbd;
     outline-offset: 1px;
   }
   .ep-picker .ep-days button[aria-current][aria-pressed='true'] {
     outline: 2px solid #c79472;
+  }
+  .ep-picker .ep-days button[data-tone]:focus-visible {
+    outline: 2px solid #1e40af;
   }
   .ep-calendar-foot {
     display: flex;
@@ -315,6 +344,9 @@
     justify-content: space-between;
     gap: 6px;
     margin: 8px 0 4px;
+  }
+  .ep-picker .ep-legend i[data-tone='remove'] {
+    background: #c2410c;
   }
   .ep-picker .ep-legend i[data-tone='full'] {
     background: #f08b99;
@@ -340,7 +372,7 @@
     background: transparent;
     color: var(--wine);
     padding: 6px 0;
-    font-size: 0.86rem;
+    font-size: 0.81rem;
     gap: 5px;
   }
   .meet .ep-picker button.ep-toggle-tools[aria-expanded='true'] {
@@ -363,7 +395,7 @@
     scroll-margin-top: 90px;
   }
   .meet .ep-detail h3 {
-    font-size: 1rem;
+    font-size: 0.9rem;
     color: var(--ink);
   }
   .ep-capacity {
@@ -379,7 +411,7 @@
   }
   .ep-capacity .ep-seat b {
     text-align: left;
-    font-size: 1rem;
+    font-size: 0.9rem;
   }
   .ep-capacity .ep-seat progress {
     height: 6px;
@@ -405,7 +437,7 @@
     border-radius: 16px;
   }
   .meet .ep-save b {
-    font-size: 0.86rem;
+    font-size: 0.81rem;
     font-weight: 700;
     white-space: nowrap;
     padding-left: 3px;
@@ -427,7 +459,7 @@
     min-height: 46px;
     gap: 4px;
     padding: 8px 4px;
-    font-size: 0.91rem;
+    font-size: 0.85rem;
   }
   .app-shell.has-student-nav .ep-picker .ep-save {
     bottom: calc(68px + env(safe-area-inset-bottom));

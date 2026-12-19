@@ -103,6 +103,7 @@
   }
   .wrap > header {
     padding: 8px 18px;
+    font-size: 0.84rem;
   }
   .wrap > header button {
     background: #f4f6f9;
@@ -117,12 +118,12 @@
     background-position: 80% center;
   }
   .hero h1 {
-    font-size: 1.4rem;
+    font-size: 1.22rem;
     margin: 7px 0 9px;
     line-height: 1.4;
   }
   .hero p {
-    font-size: 0.88rem;
+    font-size: 0.82rem;
     color: #fffcfa;
   }
   .hero strong {
@@ -145,6 +146,7 @@
   .wrap .intro {
     margin: 8px 15px;
     padding: 12px;
+    font-size: 0.875rem;
     background: #f6f7fa;
   }
   .wrap :global(.meet) {
