@@ -1,4 +1,6 @@
 'use client';
+import { LoadingMark } from '@/app/feedback';
+import { confirmAction } from '@/app/action-dialog';
 import {AdmissionCount,useRegistrationInfo} from './admission-count';
 import {getDeviceSecret} from '@/lib/device-identity';
 
@@ -182,15 +184,16 @@ export function RegistrationForm({eventId,station,onExit,correctionId}:{eventId:
     setEdit(false);setSecret(key);
   }
   return <RegistrationFrame kiosk={!!station} title={info?.event?.title || 'ลงทะเบียนเข้าร่วมกิจกรรม'} location={info?.event?.location}>
+    {busy && <LoadingMark overlay label="กำลังดำเนินการ" />}
     {info?.event && <AdmissionCount admission={info.event.admission} stale={infoError} />}
     {infoError && !info && <p role="alert">โหลดกิจกรรมไม่สำเร็จ กำลังลองใหม่ทุก 30 วินาที</p>}
     {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
-    {!info ? (error ? <button className="action-secondary" onClick={()=>window.location.reload()}>ลองโหลดอีกครั้ง</button> : <p role="status">กำลังโหลดกิจกรรม…</p>)
+    {!info ? (error ? <button className="action-secondary" onClick={()=>window.location.reload()}>ลองโหลดอีกครั้ง</button> : <LoadingMark label="กำลังโหลดกิจกรรม" />)
       : !info.event ? <p>ไม่พบกิจกรรมนี้</p>
       : resubmitted ? <p role="status" className="rounded-xl bg-emerald-50 p-4">ส่งใบสมัครที่แก้ไขแล้ว รอแอดมินยืนยันอีกครั้ง</p>
-      : correctionId && !edit ? (!error && <p role="status">กำลังเปิดใบสมัครที่ต้องแก้ไข…</p>)
+      : correctionId && !edit ? (!error && <LoadingMark label="กำลังเปิดใบสมัครที่ต้องแก้ไข" />)
       : secret && !edit ? <div className="space-y-4">
-        {!receipt ? <p role="status">กำลังตรวจสอบคำขอ…</p> : <>
+        {!receipt ? <LoadingMark label="กำลังตรวจสอบคำขอ" /> : <>
           <p className="text-sm text-slate-600">คำขอ {receipt.id.slice(0,8).toUpperCase()}</p>
           {status==='PENDING' && !receipt.issued && <h2 className="text-lg font-bold">ได้รับใบสมัครแล้ว · รอแอดมินยืนยัน</h2>}
           {status==='CORRECT' && <><p>กรุณาแก้ไข: {receipt.note}</p><button className="action-primary" onClick={()=>{setInitial(receipt.profile||undefined);setStudentNumber(receipt.student_id);setFaculty(receipt.profile?.faculty||'');setEdit(true);}}>แก้ไขใบสมัคร</button></>}
@@ -206,8 +209,8 @@ export function RegistrationForm({eventId,station,onExit,correctionId}:{eventId:
             {station?<div className="qr-ticket grid justify-items-center gap-2 p-2"><QRCodeCanvas value={loginUrl} size={180} marginSize={4}/><p>ใช้มือถือสแกนเพื่อเปิด Event Pass</p><small>หน้าจอจะล้างข้อมูลใน 90 วินาที</small></div>:<a className="action-primary w-full" href={loginUrl}>เข้าสู่ Event Pass</a>}
           </>}
         </>}
-        {(station || status==='CANCELLED' || status==='APPROVED') && <button className={station && status==='APPROVED'?'action-primary w-full':'action-secondary w-full'} onClick={()=>{
-          if((status==='PENDING'||status==='CORRECT') && !confirm('ยกเลิกคำขอของคนนี้และเริ่มคนถัดไป?'))return;
+        {(station || status==='CANCELLED' || status==='APPROVED') && <button className={station && status==='APPROVED'?'action-primary w-full':'action-secondary w-full'} onClick={async ()=>{
+          if((status==='PENDING'||status==='CORRECT') && !(await confirmAction('ยกเลิกคำขอของคนนี้และเริ่มคนถัดไป?', { title: 'เริ่มลงทะเบียนคนถัดไป', accept: 'เริ่มคนถัดไป', danger: true })))return;
           void run(nextVisitor);
         }}>{station?'เสร็จแล้ว · คนถัดไป':'ปิดข้อมูลใบสมัคร'}</button>}
       </div>

@@ -1,0 +1,138 @@
+/* Confirmation and text entry, including actions inside an open admin dialog. */
+html:has(.ep-decision[open]) { overflow:hidden }
+.ep-decision {
+  --accent:#82182b; --tint:#fff2ed;
+  position:fixed; inset:0; box-sizing:border-box; padding:0; border:0;
+  width:min(430px, calc(100vw - 28px)); max-width:none; max-height:92dvh;
+  margin:auto; color:#152039; background:white; border-radius:24px;
+  box-shadow:0 30px 95px -18px #080d2480, 0 2px 12px #0f162816;
+  overflow:hidden; text-align:left;
+}
+.ep-decision[data-danger] { --accent:#bc2442; --tint:#fff0f3 }
+.ep-decision[open] { animation:ep-lift .24s cubic-bezier(.16,1,.3,1) both }
+.ep-decision::backdrop { background:#0a13275e; backdrop-filter:blur(6px); animation:ep-appear .18s ease-out }
+.ep-decision form { display:flex; flex-direction:column; max-height:90dvh }
+.ep-decision header { display:flex; align-items:center; gap:13px; padding:22px 21px 15px; flex-shrink:0 }
+.ep-decision h2 { margin:0; font-size:19px; letter-spacing:-.02em; line-height:1.4; font-weight:760; flex:1; overflow-wrap:anywhere; max-height:22dvh; overflow:auto }
+.ep-decision-icon { display:grid; place-items:center; height:46px; width:46px; flex:none; border-radius:15px; color:var(--accent); background:var(--tint) }
+.ep-decision button { font:inherit; font-size:15px; font-weight:650; display:inline-flex; align-items:center; justify-content:center; gap:7px; border-radius:14px; transition:transform .16s, background-color .16s }
+.ep-decision button:not(:disabled):active { transform:scale(.97) }
+.ep-decision .ep-decision-close { height:40px; width:40px; flex-shrink:0; margin-right:-7px; color:#65748a; background:none; border:0 }
+.ep-decision .ep-decision-close:hover, .ep-decision-cancel:hover { background:#f2f5f9 }
+.ep-decision-body { min-height:0; padding:0 23px 22px; overflow-y:auto; overscroll-behavior:contain }
+.ep-decision-body p { color:#40516a; line-height:1.72; font-size:15px; margin:0; overflow-wrap:anywhere; white-space:pre-line }
+.ep-decision-field { margin-top:16px }
+.ep-decision-field label { display:block; font-size:14px; font-weight:650; margin-bottom:6px }
+.ep-decision-field textarea { display:block; width:100%; border:1px solid #cbd5e1; background:#f8fafc; border-radius:13px; padding:10px 12px; font:inherit; font-size:16px; line-height:1.5; resize:vertical; min-height:78px; max-height:28dvh }
+.ep-decision-field small { display:flex; justify-content:space-between; font-size:12px; color:#586880; margin-top:5px }
+.ep-decision-field textarea:focus, .ep-decision button:focus-visible { outline:3px solid #a429411f; outline-offset:2px; border-color:var(--accent) }
+.ep-decision footer { padding:16px 21px 19px; background:#f8fafc; border-top:1px solid #e9edf3; display:flex; gap:10px; flex-shrink:0 }
+.ep-decision footer button { min-height:46px; padding:9px 12px; flex:1.25; line-height:1.4; color:white; background:var(--accent); border:1px solid transparent }
+.ep-decision footer button.ep-decision-cancel { flex:1; border-color:#dbe1ea; color:#344258; background:white }
+.ep-decision footer button:disabled { opacity:.48; cursor:not-allowed }
+.ep-decision footer button:hover:not(:disabled) { filter:brightness(.95) }
+@keyframes ep-lift { from {opacity:0; transform:translateY(12px) scale(.965)} to {opacity:1;transform:none} }
+@keyframes ep-appear { from { opacity:0 } to { opacity:1 } }
+
+/* A short delay keeps quick operations from flashing an overlay. */
+.ep-wait-layer { position:fixed; inset:0; z-index:125; display:grid; place-items:center; padding:18px; background:#0f19373d; backdrop-filter:blur(4px); animation:ep-appear .18s .14s both }
+body:has(.ep-decision[open]) .ep-wait-layer { visibility:hidden }
+.ep-wait-card { display:flex; align-items:center; gap:15px; color:#17243b; text-align:left; min-width:0; overflow-wrap:anywhere }
+.ep-wait-layer .ep-wait-card { width:min(318px,100%); padding:20px 22px; border-radius:22px; background:white; box-shadow:0 18px 65px #09132f33; animation:ep-lift .25s .14s both }
+.ep-wait-inline { margin:auto; display:flex; justify-content:center; padding:8px }
+.ep-wait-mark { position:relative; display:grid; place-items:center; flex:none; width:48px; height:48px; background:linear-gradient(140deg,#9a1e32,#660b1a); color:white; border-radius:15px; box-shadow:0 5px 10px #7b10202b; overflow:hidden }
+.ep-wait-mark i { position:absolute; width:82%; height:2px; border-radius:4px; background:#ffdd93; box-shadow:0 0 6px 2px #eeb852; animation:ep-sweep 1.55s ease-in-out infinite alternate }
+.ep-wait-text { flex:1; font-size:14px; font-weight:650; line-height:1.5 }
+.ep-wait-track { display:block; height:4px; overflow:hidden; border-radius:10px; background:#f2e9eb; margin-top:9px }
+.ep-wait-track::before { content:''; display:block; width:42%; height:100%; border-radius:inherit; background:linear-gradient(90deg,#861327,#e3aa42); animation:ep-travel 1.3s ease-in-out infinite }
+@keyframes ep-travel { from {transform:translateX(-110%)} to {transform:translateX(245%)} }
+@keyframes ep-sweep { from {top:12%} to {top:86%} }
+
+/* The symbol and its margin never move. */
+.ep-ticket-frame.qr-frame {
+  --edge:#85142a; --glow:#841a2526;
+  position:relative; isolation:isolate; overflow:hidden;
+  display:block; width:max-content; max-width:100%; margin:14px auto 4px;
+  scroll-margin-block:84px calc(88px + env(safe-area-inset-bottom));
+  padding:10px; background:white; border:1px solid #e8e4e7; border-radius:23px;
+  box-shadow:0 9px 26px -10px var(--glow), 0 2px 5px #17203309;
+}
+.ep-ticket-frame[data-out] { --edge:#0e7097; --glow:#18749a32 }
+.ep-ticket-frame .qr-ticket { display:flex; justify-content:center; max-width:100% }
+.ep-ticket-frame i, .ep-target i { position:absolute; width:25px; height:25px; border:solid var(--edge); border-width:3px 0 0 3px; border-top-left-radius:15px; pointer-events:none }
+.ep-ticket-frame i:nth-of-type(1), .ep-target i:nth-of-type(1) { top:5px; left:5px }
+.ep-ticket-frame i:nth-of-type(2), .ep-target i:nth-of-type(2) { top:5px; right:5px; transform:rotate(90deg) }
+.ep-ticket-frame i:nth-of-type(3), .ep-target i:nth-of-type(3) { bottom:5px; right:5px; transform:rotate(180deg) }
+.ep-ticket-frame i:nth-of-type(4), .ep-target i:nth-of-type(4) { bottom:5px; left:5px; transform:rotate(-90deg) }
+.ep-ticket-frame i { animation:ep-breathe 2.2s ease-in-out alternate infinite }
+@keyframes ep-breathe { from {opacity:.64} to {opacity:1} }
+
+/* Camera and scan result. Keep camera controls clickable and the live video mounted. */
+.ep-camera {
+  scroll-margin-block:85px 16px;
+  position:relative; isolation:isolate; display:flex; align-items:center; justify-content:center;
+  min-height:clamp(216px,53vw,326px); overflow:hidden; width:100%; border-radius:23px;
+  background:radial-gradient(ellipse at 50% 38%,#293857 0%,#101c33 64%,#091225 100%); color:white;
+}
+.ep-meet-camera { max-width:32rem; margin:10px auto; min-height:clamp(176px,48vw,242px) }
+.ep-camera::before { content:''; position:absolute; inset:0; opacity:.36; background-image:radial-gradient(#8197bd 1px,transparent 1px); background-size:17px 17px; mask-image:radial-gradient(ellipse,#0004,#000) }
+.ep-camera #meet-camera:empty { position:absolute }
+.ep-finder, .ep-scan-flash { position:absolute; z-index:3; inset:0; display:grid; place-items:center; pointer-events:none }
+.ep-target { --edge:#ffda8e; position:absolute; height:min(78%,260px); aspect-ratio:1; max-width:85%; border-radius:25px; box-shadow:0 0 0 100vmax #050c181e }
+.ep-target i { width:32px; height:32px; filter:drop-shadow(0 1px 4px #0005) }
+.ep-target>span { position:absolute; left:8%; right:8%; height:2px; background:linear-gradient(90deg,transparent,#faca72,#fff2cf,#faca72,transparent); box-shadow:0 0 12px #ffbc5888; animation:ep-sweep 2.1s ease-in-out alternate infinite }
+.ep-finder[data-active=true] .ep-target { --edge:white }
+.ep-finder[data-checking=true] .ep-target { --edge:#83f2cd }
+.ep-standby { text-align:center; display:grid; justify-items:center; gap:9px; color:white; font-size:14px }
+.ep-standby svg { color:#ffdda2 }
+.ep-checking { position:absolute; bottom:10px; display:flex; align-items:center; gap:7px; padding:7px 13px; background:#071021de; color:white; border-radius:24px; font-size:13px; animation:ep-appear .14s .18s both }
+[data-result=success], [data-result=done] { --result:#64efc0; --ink:#04644e; --base:#edfcf6 }
+[data-result=checkout] { --result:#87dbff; --ink:#065984; --base:#eff8ff }
+[data-result=duplicate] { --result:#ffcf75; --ink:#865109; --base:#fffaeb }
+[data-result=error] { --result:#ff98a6; --ink:#ac1c3b; --base:#fff3f5 }
+.ep-scan-flash {
+  z-index:6; display:flex; flex-direction:column; justify-content:center; text-align:center;
+  padding:10px 15px; gap:4px; background:radial-gradient(ellipse at center,#182844f5,#070e1ef5);
+  color:white; animation:ep-result-in 1.65s ease both; backdrop-filter:blur(6px); overflow:hidden;
+}
+.ep-seal { position:relative; width:clamp(62px,16vw,86px); aspect-ratio:1; flex:none; display:grid; place-items:center; color:var(--result); margin-bottom:3px }
+.ep-seal > svg { position:absolute; inset:0; width:100%; height:100%; transform:rotate(-90deg) }
+.ep-draw { stroke-dasharray:1; animation:ep-draw .42s ease-out both }
+.ep-seal > span { width:66%; height:66%; border-radius:50%; display:grid; place-items:center; background:var(--result); color:#102238; box-shadow:0 0 32px -6px var(--result); animation:ep-check .4s cubic-bezier(.2,1.5,.55,1) both }
+.ep-scan-flash strong { color:var(--result); font-size:clamp(20px,4vw,25px); font-weight:760; line-height:1.35 }
+.ep-scan-flash b, .ep-scan-flash small { max-width:100%; overflow-wrap:anywhere; font-size:16px; line-height:1.4; color:white; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+.ep-scan-flash small { font-size:13px; color:#d3deef; -webkit-line-clamp:1 }
+.ep-receipt { display:flex; align-items:center; gap:12px; padding:13px 15px; background:var(--base,#f6f8fc); color:var(--ink,#3d5273); border-radius:16px; margin:12px 0; border:1px solid color-mix(in srgb,currentColor 15%,transparent); overflow-wrap:anywhere }
+.ep-receipt>span { flex:none; background:white; border-radius:13px; width:39px; height:39px; display:grid; place-items:center; box-shadow:0 2px 6px #0f172a0c }
+.ep-receipt div { min-width:0; text-align:left }
+.ep-receipt div small { color:inherit; font-size:13px; font-weight:650 }
+.ep-receipt b { display:block; font-size:16px; color:#14243b }
+.ep-receipt p { margin:2px 0 0; font-size:14px; color:#3f526a }
+@keyframes ep-result-in { 0%,100% {opacity:0} 9%,85% {opacity:1} }
+@keyframes ep-check { 0% {transform:scale(.48);opacity:.2} 100% {transform:scale(1);opacity:1} }
+@keyframes ep-draw { from {stroke-dashoffset:1} to {stroke-dashoffset:0} }
+@media(max-width:440px) {
+  .ep-decision header { padding:17px 16px 12px; gap:10px }
+  .ep-decision h2 {font-size:17px}
+  .ep-decision-body {padding:0 17px 17px}
+  .ep-decision footer {padding:13px 15px 16px;gap:8px}
+  .ep-decision footer button {font-size:14px;padding:8px}
+  .ep-decision-icon {width:40px;height:40px}
+}
+@media(prefers-reduced-motion: reduce) {
+  .ep-decision[open],.ep-decision::backdrop,.ep-wait-layer,.ep-wait-card,.ep-wait-mark i,.ep-wait-track::before,
+  .ep-ticket-frame i,.ep-target>span,.ep-scan-flash,.ep-seal>span,.ep-draw {animation:none!important;transition:none!important}
+  .ep-wait-mark i,.ep-target>span {display:none}
+}
+
+.ep-field-hint {
+  position:fixed; inset:auto; margin:0; z-index:400; width:max-content; max-width:min(310px,calc(100vw - 16px));
+  padding:9px 14px; background:#86152a; border:0; border-radius:12px; color:white;
+  font:inherit; font-weight:600; font-size:14px; line-height:1.5; pointer-events:none;
+  box-shadow:0 6px 18px #48132124; overflow-wrap:anywhere;
+}
+.ep-field-slot .ep-field-hint {
+  display:block; position:static; width:auto; padding:5px 2px 0; background:none; box-shadow:none;
+  color:#a4152f; font-size:13px; line-height:1.45;
+}
+.ep-invalid { outline:3px solid #d42c5026 !important; border-color:#c62040 !important }

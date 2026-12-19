@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction, showNotice } from '@/app/action-dialog';
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { QRCodeCanvas } from 'qrcode.react';
@@ -21,6 +22,7 @@ import { addPasscodeBatches, matchPasscodeBatches } from '@/lib/passcode-batches
 import { importRosterInBatches } from '@/lib/import-roster';
 import { readStudentFile } from '@/lib/student-file';
 import { OpenEvents } from './register/open-events';
+import { LoadingMark, ScanFlash, ScanReceipt, TicketFrame, Viewfinder, type ScanKind } from './feedback';
 import { QrPresentation } from './qr-presentation';
 import { AttendanceList } from './attendance-list';
 import { birthDateToInput } from '@/lib/birth-date';
@@ -29,7 +31,7 @@ import { BirthDateField } from './birth-date-field';
 import {Analytics} from './visuals';
 import {CameraTools} from './camera-tools';
 import { MobileSection } from './mobile-section';
-import {Trophy, TriangleAlert, Camera, CameraOff, Save, Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Award, Bell, BookOpen, Building2, Calendar, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clipboard, Clock3, Download, ExternalLink, Eye, FileSpreadsheet, FileUp, Filter, Gauge, GraduationCap, Layers, LayoutDashboard, Loader2, Lock, LogOut, MapPin, Menu, Phone, Plus, QrCode, RefreshCw, ScanLine, Search, Settings2, ShieldCheck, Sparkles, Ticket, Trash2, Unlock, UserCheck, Users, UserX, X, Zap } from 'lucide-react';
+import {Trophy, Camera, CameraOff, Save, Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Award, Bell, BookOpen, Building2, Calendar, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clipboard, Clock3, Download, ExternalLink, Eye, FileSpreadsheet, FileUp, Filter, Gauge, GraduationCap, Layers, LayoutDashboard, Loader2, Lock, LogOut, MapPin, Menu, Phone, Plus, QrCode, RefreshCw, ScanLine, Search, Settings2, ShieldCheck, Sparkles, Ticket, Trash2, Unlock, UserCheck, Users, UserX, X, Zap } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { NetworkStatus, ScanHistory, Survey, Monitor as EventMonitor, isCloudEventId, localScanFailure } from './operations';
 import { bannerBackground, bannerWarning } from '@/lib/event-banner';
@@ -430,16 +432,17 @@ function EventPass() {
   }
   function save(next: Store) { setStore(next) }
   async function scanPayload(raw: string) {
+    if (document.querySelector('dialog:modal')) return;
     if (isSupabaseConfigured && supabase) {
+      const now = Date.now();
+      if (now - (cooldown.current.get(raw) || 0) < 2000) return;
+      cooldown.current.set(raw, now);
       const match = /^ARU1:([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})$/i.exec(raw.trim());
       if (!match) {
         localScanFailure(activeEvent,'รูปแบบ QR ไม่ถูกต้อง');
         setScanMessage({ ok: false, title: 'กรุณาเปิด QR ใหม่', detail: 'ให้นักศึกษาเปิดหน้าบัตรกิจกรรมอีกครั้ง' });
         setFlash('error'); soundEngine.playError(); return;
       }
-      const now = Date.now();
-      if (now - (cooldown.current.get(raw) || 0) < 2000) return;
-      cooldown.current.set(raw, now);
       const response = await secureScan.scan({
         p_session_token: sessionToken, p_event_id: activeEvent, p_scan_mode: deviceMode, p_ticket: match[1],
       }, gps.read, user?.role === 'ADMIN' && recoveryScan);
@@ -467,6 +470,7 @@ function EventPass() {
   latestScan.current = scanPayload;
   async function startScanner(swap=false) {
     soundEngine.unlockAudio();
+    setFlash('');
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { const message = 'เบราว์เซอร์บล็อกกล้องบน HTTP ให้เปิดผ่าน HTTPS หรือ localhost'; setScanMessage({ ok: false, title: 'ต้องใช้การเชื่อมต่อที่ปลอดภัย', detail: message }); setToast(message); return; }
     setScanMessage({ ok: true, title: 'กำลังขอใช้กล้อง', detail: 'อนุญาตสิทธิ์ Camera ในหน้าต่างของเบราว์เซอร์' });
     try {
@@ -494,6 +498,7 @@ function EventPass() {
   }
   async function stopScanner() { if (scannerRef.current) { try { await scannerRef.current.stop(); await scannerRef.current.clear() } catch { } scannerRef.current = null; } setScannerOn(false); }
   function setScanMode(mode: Event['scan_mode']) {
+    setFlash('');
     const modes = { ...deviceModes, [activeEvent]: mode };
     setDeviceModes(modes);
     try { sessionStorage.setItem('aru-scanner-modes', JSON.stringify(modes)); } catch { /* Keep this choice in memory. */ }
@@ -552,11 +557,11 @@ function EventPass() {
     if (patch.banner_url !== undefined) setToast('บันทึกภาพแบนเนอร์แล้ว');
     if (detailsChanged) setToast('บันทึกข้อมูลกิจกรรมแล้ว');
   }
-  async function deleteActivity() { if (!selected) return; if (store.events.length <= 1) { setToast('ต้องมีอย่างน้อยหนึ่งกิจกรรมในระบบ'); return; } if (!window.confirm(`ยืนยันลบกิจกรรมทั่วไป “${selected.title}” และรายชื่อที่ผูกอยู่ทั้งหมดอย่างถาวรหรือไม่? กู้คืนจากถังขยะไม่ได้`)) return; if (isSupabaseConfigured && supabase && /^[0-9a-f-]{36}$/i.test(selectedEvent)) { if (!sessionToken) { setToast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบแอดมินใหม่'); return; } const { data, error } = await supabase.rpc('admin_delete_event', { p_admin_token: sessionToken, p_event_id: selectedEvent }); if (error || !data?.success) { setToast(data?.message || error?.message || 'ลบกิจกรรมไม่สำเร็จ'); return; } } const events = store.events.filter(e => e.id !== selectedEvent), next = events[0]; save({ ...store, events, regs: store.regs.filter(r => r.event_id !== selectedEvent), codes: store.codes.filter(c => c.event_id !== selectedEvent) }); setSelectedEvent(next.id); setActiveEvent(next.id); setToast('ลบกิจกรรมแล้ว'); }
+  async function deleteActivity() { if (!selected) return; if (store.events.length <= 1) { setToast('ต้องมีอย่างน้อยหนึ่งกิจกรรมในระบบ'); return; } if (!(await confirmAction(`ยืนยันลบกิจกรรมทั่วไป “${selected.title}” และรายชื่อที่ผูกอยู่ทั้งหมดอย่างถาวรหรือไม่? กู้คืนจากถังขยะไม่ได้`, { title: 'ลบกิจกรรมถาวร', accept: 'ลบกิจกรรม', danger: true }))) return; if (isSupabaseConfigured && supabase && /^[0-9a-f-]{36}$/i.test(selectedEvent)) { if (!sessionToken) { setToast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบแอดมินใหม่'); return; } const { data, error } = await supabase.rpc('admin_delete_event', { p_admin_token: sessionToken, p_event_id: selectedEvent }); if (error || !data?.success) { setToast(data?.message || error?.message || 'ลบกิจกรรมไม่สำเร็จ'); return; } } const events = store.events.filter(e => e.id !== selectedEvent), next = events[0]; save({ ...store, events, regs: store.regs.filter(r => r.event_id !== selectedEvent), codes: store.codes.filter(c => c.event_id !== selectedEvent) }); setSelectedEvent(next.id); setActiveEvent(next.id); setToast('ลบกิจกรรมแล้ว'); }
   async function deleteRegistration(userId: string) {
     if (user?.role !== 'ADMIN') { setToast('รายการนี้สงวนสิทธิ์สำหรับแอดมิน'); return; }
     const person = store.users.find(u => u.id === userId);
-    if (!window.confirm(`ลบ ${person?.full_name || 'นักศึกษา'} ออกจากกิจกรรมนี้หรือไม่? บัญชีนักศึกษาจะยังอยู่ในระบบ`)) return;
+    if (!(await confirmAction(`ลบ ${person?.full_name || 'นักศึกษา'} ออกจากกิจกรรมนี้หรือไม่? บัญชีนักศึกษาจะยังอยู่ในระบบ`, { title: 'นำรายชื่อออก', accept: 'นำออก', danger: true }))) return;
     if (isSupabaseConfigured && supabase && /^[0-9a-f-]{36}$/i.test(selectedEvent)) {
       if (!sessionToken) { setToast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบแอดมินใหม่'); return; }
       const { data, error } = await supabase.rpc('admin_delete_event_registration', { p_admin_token: sessionToken, p_event_id: selectedEvent, p_user_id: userId });
@@ -592,7 +597,7 @@ function EventPass() {
       setToast('ต้องเช็กเอาต์ก่อนจึงจะลบบัญชีนักศึกษาได้'); return;
     }
     const impact = target.role === 'STUDENT' ? 'การลงทะเบียนและประวัติเข้าร่วมกิจกรรมของบัญชีนี้จะถูกลบด้วย' : 'ชื่อของสตาฟอาจหายจากรายงานการสแกน';
-    if (!window.confirm(`ยืนยันลบบัญชี ${target.full_name} (${target.student_id})?\n\n${impact}`)) return;
+    if (!(await confirmAction(`ยืนยันลบบัญชี ${target.full_name} (${target.student_id})?\n\n${impact}`, { title: 'ลบบัญชีผู้ใช้', accept: 'ลบบัญชี', danger: true }))) return;
     if (isSupabaseConfigured && supabase) {
       if (!sessionToken || !/^[0-9a-f-]{36}$/i.test(target.id)) { setToast('ไม่พบเซสชันหรือบัญชีจากฐานข้อมูล กรุณาเข้าสู่ระบบใหม่'); return; }
       const { data, error } = await supabase.rpc('admin_delete_user', { p_admin_token: sessionToken, p_user_id: target.id });
@@ -608,7 +613,7 @@ function EventPass() {
     const codes = kind === 'codes';
     const detail = codes ? `ลบ Passcode ที่ว่าง ${values.length} รหัสจากกิจกรรม “${selected.title}”?`
       : `ลบบัญชีนักศึกษา ${values.length} คนถาวร? การลงทะเบียนและประวัติการเข้าร่วมทุกกิจกรรมของนักศึกษาที่เลือกจะถูกลบด้วย`;
-    if (!window.confirm(detail)) return false;
+    if (!(await confirmAction(detail, { title: 'ลบรายการที่เลือก', accept: 'ยืนยันการลบ', danger: true }))) return false;
     const ids = new Set(values);
     if (isSupabaseConfigured && supabase) {
       const { data, error } = codes
@@ -770,7 +775,7 @@ function EventPass() {
     <main className="canvas-grid grid min-h-screen place-items-center p-5">
       <div className="bento w-full max-w-sm p-6 text-center text-sm text-slate-700">
         {restoreStatus === 'loading' ? (
-          <p role="status"><Loader2 size={18} className="mr-2 inline animate-spin" />กำลังโหลดข้อมูลบัญชี…</p>
+          <LoadingMark label="กำลังโหลดข้อมูลบัญชี" />
         ) : (
           <>
             <p role="alert">โหลดข้อมูลบัญชีไม่ได้ กรุณาตรวจสอบการเชื่อมต่อ</p>
@@ -955,7 +960,7 @@ function EventPass() {
       {view === 'scanner' && centralScanner && isSupabaseConfigured && <LocationAccess gps={gps} />}
       {secureScan.confirmation}
       {view === 'scanner' && user?.role === 'ADMIN' && <label className="mx-auto mb-3 flex max-w-5xl items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm"><input type="checkbox" checked={recoveryScan} onChange={e => setRecoveryScan(e.target.checked)} className="h-5 w-5" />ยืนยันกลุ่มตกหล่น (หลังปิดรอบ · รับรหัสที่คืนมา · ต้องตรวจบัตรและระบุเหตุผล)</label>}
-      {!user ? <Landing loginError={loginError} enterAs={() => void withLoading('กำลังตรวจสอบบัญชีผู้ใช้…', enterAs)} saving={saving || Boolean(loadingMessage)} /> : user.role === 'CLUB' ? null : view === 'scanner' && centralScanner ? <ScannerView token={sessionToken} user={user} event={currentEvent} events={store.events} activeEvent={activeEvent} setActiveEvent={setActiveEvent} scannerOn={scannerOn} swap={()=>void withLoading('กำลังเปลี่ยนกล้อง…',async()=>{await stopScanner();await startScanner(true)})} scannerLocked={scannerLocked} toggleScannerLock={() => setScannerLocked(value => !value)} startScanner={() => void withLoading('กำลังเปิดกล้อง…', startScanner)} stopScanner={() => void withLoading('กำลังปิดกล้อง…', stopScanner)} deviceMode={deviceMode} scanMode={setScanMode} scanInput={scanInput} setScanInput={setScanInput} scanPayload={async (raw: string) => { await withLoading('กำลังตรวจสอบ QR…', () => scanPayload(raw)); }} scanMessage={scanMessage} flash={flash} attendance={attendance} registered={registered} reserveLeft={reserveLeft} openWalkin={() => setModal('walkin')} /> : view === 'admin' && user.role === 'ADMIN' ? <AdminView isImportingRef={isImportingRef} deleteBatch={(kind, values) => withLoading('กำลังลบรายการ…', () => deleteBatch(kind, values))} sessionToken={sessionToken} store={store} academicCatalog={academicCatalog} manageAcademicCatalog={(...args) => withLoading('กำลังบันทึกคณะและสาขา…', () => manageAcademicCatalog(...args))} selectedEvent={selected} selectedEventId={selectedEvent} setSelectedEvent={setSelectedEvent} openCreate={() => setModal('event')} openCodes={() => setModal('codes')} openStaff={() => setModal('staff')} editUser={(target: User) => { setEditingUser(target); setEditingFaculty(target.faculty); setEditingMajor(target.major); setModal('editUser') }} deleteUser={(target: User) => void withLoading('กำลังลบบัญชีผู้ใช้…', () => deleteManagedUser(target))} deleteActivity={() => void withLoading('กำลังลบกิจกรรม…', deleteActivity)} deleteRegistration={(id: string) => void withLoading('กำลังนำรายชื่อออก…', () => deleteRegistration(id))} importError={importError} csvFile={csvFile} setCsvFile={setCsvFile} importCsv={roster => void withLoading('กำลังนำเข้ารายชื่อ…', () => importCsv(roster))} enrollRosterToEvent={() => withLoading('กำลังผูกรายชื่อเข้ากิจกรรม…', enrollRosterToEvent)} refreshWorkspace={refreshWorkspace} loadEventDashboard={loadEventDashboard} updateEvent={(patch: Partial<Event>) => withLoading('กำลังบันทึกการเปลี่ยนแปลง…', () => updateSelectedEvent(patch))} /> : (view==='qr'||view==='codes')&&user.role==='STUDENT'?<StudentWallet session={sessionToken} year={user.study_year} mode={view} events={store.events} regs={studentRegs} select={id=>{setActiveEvent(id);setView('event');window.scrollTo(0,0)}}/> : view === 'studentStats' && user.role === 'STUDENT' ? <StudentStatsView user={user} events={store.events.filter(e => studentRegs.some(r => r.event_id === e.id))} regs={studentRegs} /> : view === 'event' && user.role === 'STUDENT' ? <EventDetail session={sessionToken} event={store.events.find(e => e.id === activeEvent) || currentEvent} user={user} registration={studentRegs.find(r => r.event_id === activeEvent)} back={() => setView('home')} /> : view==='activities'&&user.role==='STUDENT'?<OpenEvents token={sessionToken} refresh={refreshWorkspace} events={store.events} select={id=>{setActiveEvent(id);setView('event')}}/> : <StudentHome session={sessionToken} refresh={refreshWorkspace} user={user} events={store.events.filter(e => studentRegs.some(r => r.event_id === e.id))} regs={studentRegs} select={(id: string) => { setActiveEvent(id); setView('event') }} store={store} />}
+      {!user ? <Landing loginError={loginError} enterAs={() => void withLoading('กำลังตรวจสอบบัญชีผู้ใช้…', enterAs)} saving={saving || Boolean(loadingMessage)} /> : user.role === 'CLUB' ? null : view === 'scanner' && centralScanner ? <ScannerView checking={secureScan.checking} token={sessionToken} user={user} event={currentEvent} events={store.events} activeEvent={activeEvent} setActiveEvent={setActiveEvent} scannerOn={scannerOn} swap={()=>void withLoading('กำลังเปลี่ยนกล้อง…',async()=>{await stopScanner();await startScanner(true)})} scannerLocked={scannerLocked} toggleScannerLock={() => setScannerLocked(value => !value)} startScanner={() => void withLoading('กำลังเปิดกล้อง…', startScanner)} stopScanner={() => void withLoading('กำลังปิดกล้อง…', stopScanner)} deviceMode={deviceMode} scanMode={setScanMode} scanInput={scanInput} setScanInput={setScanInput} scanPayload={async (raw: string) => { await withLoading('กำลังตรวจสอบ QR…', () => scanPayload(raw)); }} scanMessage={scanMessage} flash={flash} attendance={attendance} registered={registered} reserveLeft={reserveLeft} openWalkin={() => setModal('walkin')} /> : view === 'admin' && user.role === 'ADMIN' ? <AdminView isImportingRef={isImportingRef} deleteBatch={(kind, values) => withLoading('กำลังลบรายการ…', () => deleteBatch(kind, values))} sessionToken={sessionToken} store={store} academicCatalog={academicCatalog} manageAcademicCatalog={(...args) => withLoading('กำลังบันทึกคณะและสาขา…', () => manageAcademicCatalog(...args))} selectedEvent={selected} selectedEventId={selectedEvent} setSelectedEvent={setSelectedEvent} openCreate={() => setModal('event')} openCodes={() => setModal('codes')} openStaff={() => setModal('staff')} editUser={(target: User) => { setEditingUser(target); setEditingFaculty(target.faculty); setEditingMajor(target.major); setModal('editUser') }} deleteUser={(target: User) => void withLoading('กำลังลบบัญชีผู้ใช้…', () => deleteManagedUser(target))} deleteActivity={() => void withLoading('กำลังลบกิจกรรม…', deleteActivity)} deleteRegistration={(id: string) => void withLoading('กำลังนำรายชื่อออก…', () => deleteRegistration(id))} importError={importError} csvFile={csvFile} setCsvFile={setCsvFile} importCsv={roster => void withLoading('กำลังนำเข้ารายชื่อ…', () => importCsv(roster))} enrollRosterToEvent={() => withLoading('กำลังผูกรายชื่อเข้ากิจกรรม…', enrollRosterToEvent)} refreshWorkspace={refreshWorkspace} loadEventDashboard={loadEventDashboard} updateEvent={(patch: Partial<Event>) => withLoading('กำลังบันทึกการเปลี่ยนแปลง…', () => updateSelectedEvent(patch))} /> : (view==='qr'||view==='codes')&&user.role==='STUDENT'?<StudentWallet session={sessionToken} year={user.study_year} mode={view} events={store.events} regs={studentRegs} select={id=>{setActiveEvent(id);setView('event');window.scrollTo(0,0)}}/> : view === 'studentStats' && user.role === 'STUDENT' ? <StudentStatsView user={user} events={store.events.filter(e => studentRegs.some(r => r.event_id === e.id))} regs={studentRegs} /> : view === 'event' && user.role === 'STUDENT' ? <EventDetail session={sessionToken} event={store.events.find(e => e.id === activeEvent) || currentEvent} user={user} registration={studentRegs.find(r => r.event_id === activeEvent)} back={() => setView('home')} /> : view==='activities'&&user.role==='STUDENT'?<OpenEvents token={sessionToken} refresh={refreshWorkspace} events={store.events} select={id=>{setActiveEvent(id);setView('event')}}/> : <StudentHome session={sessionToken} refresh={refreshWorkspace} user={user} events={store.events.filter(e => studentRegs.some(r => r.event_id === e.id))} regs={studentRegs} select={(id: string) => { setActiveEvent(id); setView('event') }} store={store} />}
     </div>
     {user && <div className="mx-auto mt-10 flex max-w-[1440px] items-center justify-between border-t border-slate-200/70 px-2 py-4 text-sm text-slate-500"><span>© 2026 ARU Student Organization · ระบบลงทะเบียนกิจกรรม</span><span className="hidden items-center gap-1 sm:flex"><ShieldCheck size={12} />ข้อมูลกิจกรรมอัปเดตแบบเรียลไทม์</span></div>}
     {modal === 'walkin' && <Modal submitLabel="บันทึกรายชื่อหน้างาน" title="ลงทะเบียนหน้างาน" subtitle="เพิ่มนักศึกษาและผูกสิทธิ์กิจกรรม" close={() => setModal(null)}><form id="staff-admin-form" onSubmit={e => void withLoading('กำลังบันทึกรายชื่อ…', () => addWalkin(e))} className="space-y-4"><div className="grid gap-3 sm:grid-cols-2"><Field label="รหัสนักศึกษา" name="student_id" required placeholder="เช่น 69123456" /><label className="text-sm">คำนำหน้า<select name="prefix" required defaultValue="" className="mt-1 block h-11 w-full rounded-xl border px-3"><option value="">เลือกคำนำหน้า</option><option>นาย</option><option>นางสาว</option></select></label><Field label="ชื่อ–นามสกุล" name="full_name" required placeholder="ชื่อ นามสกุล" /><label className="block text-sm font-semibold text-slate-600">คณะ<select name="faculty" value={walkinFaculty} required onChange={e => { setWalkinFaculty(e.target.value); setWalkinMajor('') }} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800"><option value="">เลือกคณะ</option>{academicCatalog.map(faculty => <option key={faculty.id} value={faculty.name}>{faculty.name}</option>)}</select></label><label className="block text-sm font-semibold text-slate-600">สาขาวิชา<select name="major" value={walkinMajor} required disabled={!walkinFaculty} onChange={e => setWalkinMajor(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800 disabled:opacity-50"><option value="">เลือกสาขา</option>{(academicCatalog.find(faculty => faculty.name === walkinFaculty)?.majors || []).map(major => <option key={major.id} value={major.name}>{major.name}</option>)}</select></label><label className="block text-sm font-semibold text-slate-600">ชั้นปีที่กำลังศึกษา<select name="study_year" value={walkinStudyYear} onChange={e => setWalkinStudyYear(Number(e.target.value))} required className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800">{Array.from({ length: 8 }, (_, i) => i + 1).map(year => <option key={year} value={year}>ปี {year}</option>)}</select></label><label className="text-sm">หมู่เรียน<select name="class_group" required defaultValue="" className="mt-1 block h-11 w-full rounded-xl border px-3"><option value="">เลือกหมู่เรียน</option>{[1, 2, 3, 4].map(n => <option key={n}>{n}</option>)}</select></label><BirthDateField /><Field label="เบอร์โทรศัพท์" name="phone" placeholder="08X-XXX-XXXX" /></div><div className={cx('flex items-center justify-between rounded-2xl px-4 py-3 text-xs', reserveLeft ? 'bg-amber-50 text-amber-900' : 'bg-rose-50 text-rose-700')}><span className="flex items-center gap-2"><Ticket size={15} />Passcode สำรองคงเหลือ</span><b>{reserveLeft} รหัส</b></div><p className="text-center text-sm leading-5 text-slate-500">ผู้มีสิทธิ์ตามการตั้งค่ากิจกรรมจะได้รับ Passcode หลังสแกนออก</p></form></Modal>}
@@ -965,7 +970,7 @@ function EventPass() {
       <StaffAccountForm catalog={academicCatalog} submit={e => void withLoading('กำลังสร้างบัญชี…', () => createStaffAccount(e))} />
     </Modal>}
     {modal === 'editUser' && editingUser && <Modal submitLabel="บันทึกข้อมูลผู้ใช้" title="แก้ไขข้อมูลผู้ใช้" subtitle={'แก้ไขข้อมูล' + roleName(editingUser.role)} close={() => { setModal(null); setEditingUser(null) }}><form id="staff-admin-form" onSubmit={e => void withLoading('กำลังบันทึกข้อมูลผู้ใช้…', () => updateManagedUser(e, editingUser))} className="space-y-3"><div className="grid gap-3 sm:grid-cols-2"><Field label="ชื่อผู้ใช้ / รหัสนักศึกษา" name="student_id" required defaultValue={editingUser.student_id} /><Field label="ชื่อ-นามสกุล" name="full_name" required defaultValue={editingUser.full_name} />{editingUser.role === 'CLUB' ? <ClubFields catalog={academicCatalog} account={editingUser} /> : <>{editingUser.role === 'STUDENT' ? <label className="block text-sm font-semibold text-slate-600">คณะ<select name="faculty" value={editingFaculty} onChange={e => { setEditingFaculty(e.target.value); setEditingMajor(academicCatalog.find(faculty => faculty.name === e.target.value)?.majors[0]?.name || ''); }} required className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800">{editingFaculty && !academicCatalog.some(f => f.name === editingFaculty) && <option value={editingFaculty}>{editingFaculty}</option>}{academicCatalog.map(faculty => <option key={faculty.id} value={faculty.name}>{faculty.name}</option>)}</select></label> : <Field label="คณะ / หน่วยงาน" name="faculty" defaultValue={editingUser.faculty} />} {editingUser.role === 'STUDENT' ? <label className="block text-sm font-semibold text-slate-600">สาขาวิชา<select name="major" value={editingMajor} onChange={e => setEditingMajor(e.target.value)} required className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800">{editingMajor && !academicCatalog.find(f => f.name === editingFaculty)?.majors.some(m => m.name === editingMajor) && <option value={editingMajor}>{editingMajor}</option>}{(academicCatalog.find(faculty => faculty.name === editingFaculty)?.majors || []).map(major => <option key={major.id} value={major.name}>{major.name}</option>)}</select></label> : <Field label="สาขา / ฝ่าย" name="major" defaultValue={editingUser.major} />}</>}<Field label="หมู่เรียน / กลุ่ม" name="class_group" defaultValue={editingUser.class_group} /><Field label="วันเกิด (DDMMYYYY)" name="birth_date" defaultValue={editingUser.birth_date || ''} placeholder="เว้นว่างหากไม่แก้ไข" /><Field label="เบอร์โทรศัพท์" name="phone" type="tel" defaultValue={editingUser.phone || ''} />{editingUser.role === 'STUDENT' && <label className="block text-sm font-semibold text-slate-600">ชั้นปีที่กำลังศึกษา<select name="study_year" defaultValue={editingUser.study_year} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800">{Array.from({ length: 8 }, (_, index) => index + 1).map(year => <option key={year} value={year}>ปี {year}</option>)}</select></label>}<Field label="รหัสผ่านใหม่ (เว้นว่างหากไม่เปลี่ยน)" name="new_password" type="password" minLength={8} placeholder="อย่างน้อย 8 ตัวอักษร" /></div><p className="rounded-xl bg-amber-50 px-3 py-2 text-sm leading-5 text-amber-900">เมื่อกำหนดรหัสผ่านใหม่ ระบบจะออกจากระบบในอุปกรณ์อื่นของบัญชีนี้</p></form></Modal>}
-    {(loadingMessage || saving) && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/25 p-4 backdrop-blur-[2px]" role="status" aria-live="polite" aria-busy="true"><div className="flex min-w-[230px] items-center gap-3 rounded-2xl border border-white/80 bg-white/95 px-5 py-4 shadow-2xl"><Loader2 size={22} className="animate-spin text-[#7c0a02]" /><div><b className="block text-xs text-slate-900">{loadingMessage || "กำลังดำเนินการ…"}</b><span className="mt-1 block text-sm text-slate-500">กรุณารอสักครู่</span><span className="loading-progress mt-3 block h-1 overflow-hidden rounded-full bg-rose-100"><i className="block h-full w-2/5 rounded-full bg-[#7c0a02]" /></span></div></div></div>}
+    {(loadingMessage || saving) && <LoadingMark overlay label={loadingMessage || 'กำลังดำเนินการ'} />}
     {toast && <div className="app-toast fixed bottom-5 left-1/2 z-[70] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl bg-slate-950 px-5 py-3 text-xs font-medium text-white shadow-2xl">{toast}</div>}
   </main>;
 }
@@ -1095,7 +1100,7 @@ function StaffAccountForm({ catalog, submit }: {catalog: AcademicFaculty[]; subm
   </form>;
 }
 
-function Field({ label, ...props }: { label: string; name: string; id?: string; type?: string; required?: boolean; placeholder?: string; defaultValue?: string | number; min?: string | number; max?: string | number; minLength?: number; maxLength?: number; step?: string | number; autoComplete?: string; enterKeyHint?: "go" | "next" }) { const Input = props.type === 'password' ? PasswordInput : 'input'; return <label className="block text-sm font-semibold text-slate-600">{label}<Input {...props} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800 placeholder:text-slate-300" /></label> }
+function Field({ label, ...props }: { label: string; name: string; id?: string; type?: string; required?: boolean; placeholder?: string; defaultValue?: string | number; min?: string | number; max?: string | number; minLength?: number; maxLength?: number; step?: string | number; autoComplete?: string; enterKeyHint?: "go" | "next" }) { const Input = props.type === 'password' ? PasswordInput : 'input'; return <label className="block text-sm font-semibold text-slate-600">{label}<Input {...props} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800 placeholder:text-slate-300" /><span className="ep-field-slot" /></label> }
 function Modal({ title, subtitle, close, children, submitLabel, submitDisabled = false, wide = false }: {
   title: string; subtitle: string; close: () => void; children: React.ReactNode; submitLabel?: string; submitDisabled?: boolean; wide?: boolean;
 }) {
@@ -1531,24 +1536,19 @@ function EventDetail({ event, user, registration, back, session }: { session: st
             )
           ) : (
             <div className="my-5 text-center">
-              <div className="qr-frame relative mx-auto inline-block p-4 rounded-3xl bg-white shadow-lg border border-amber-200/50">
-                <div className="corner-reticle corner-tl" />
-                <div className="corner-reticle corner-tr" />
-                <div className="corner-reticle corner-bl" />
-                <div className="corner-reticle corner-br" />
-                <div className="qr-laser-beam" />
+              <TicketFrame out={registration?.status === 'ATTENDING'}>
                 <QRCodeCanvas
                   value={JSON.stringify({ e: event.id, u: user.id })}
                   size={480}
                   style={{ width: 220, height: 220 }}
-                  marginSize={3}
+                  marginSize={4}
                   level="M"
                   fgColor="#000000"
                   bgColor="#ffffff"
                   role="img"
                   aria-label="QR สำหรับสแกนเข้าและออกจากกิจกรรม"
                 />
-              </div>
+              </TicketFrame>
               <p className="mt-3 text-center text-sm leading-5 text-slate-500">
                 {registration?.status === 'ATTENDING' ? 'แสดง QR Code นี้ให้เจ้าหน้าที่สแกนออกจากงาน' : 'แสดง QR Code นี้ให้เจ้าหน้าที่สแกนเมื่อเข้างาน'}<br />ระบบจะแจ้งสถานะใหม่ให้อัตโนมัติ
               </p>
@@ -1651,38 +1651,11 @@ function EventDetail({ event, user, registration, back, session }: { session: st
   );
 }
 
-function ScanResultEffect({ message, flash }: { message: { ok: boolean; duplicate?:boolean; title: string; detail: string } | null; flash: string }) {
-  const [visible, setVisible] = useState(false);
-  const [animationKey, setAnimationKey] = useState(0);
-  useEffect(() => {
-    if (!message || !['success', 'checkout', 'error'].includes(flash)) { setVisible(false); return; }
-    setAnimationKey(key => key + 1);
-    setVisible(true);
-    const timer = window.setTimeout(() => setVisible(false), 1550);
-    return () => window.clearTimeout(timer);
-  }, [message, flash]);
-  if (!visible || !message) return null;
-  const success = message.ok;
-  return <div className="pointer-events-none absolute inset-0 z-[8] flex items-center justify-center px-5" aria-live="polite">
-    <div key={animationKey} className={cx('scan-result-card w-full max-w-[280px] rounded-[26px] border px-6 py-5 text-center shadow-2xl backdrop-blur-xl', success ? 'border-emerald-200/30 bg-slate-950/85' : 'border-rose-200/30 bg-slate-950/85')}>
-      <div className={cx('scan-result-orbit mx-auto mb-3 flex h-[76px] w-[76px] items-center justify-center rounded-full', message.duplicate ? 'text-amber-300' : flash === 'checkout' ? 'text-sky-300' : success ? 'text-emerald-300' : 'text-rose-300')}>
-        <span className="scan-result-halo absolute h-[76px] w-[76px] rounded-full border" />
-        <span className="scan-result-halo scan-result-halo-delay absolute h-[76px] w-[76px] rounded-full border" />
-        <span className={cx('relative flex h-14 w-14 items-center justify-center rounded-full', message.duplicate?'bg-amber-300 text-amber-950':flash === 'checkout' ? 'bg-sky-300 text-sky-950' : success ? 'bg-emerald-300 text-emerald-950' : 'bg-rose-400 text-rose-950')}>
-          {message.duplicate?<TriangleAlert size={28}/>:success ? <Check size={30} strokeWidth={3} /> : <X size={28} strokeWidth={3} />}
-        </span>
-      </div>
-      <span className={cx('inline-flex items-center gap-1 text-sm font-extrabold uppercase tracking-[.2em]', message.duplicate ? 'text-amber-300' : flash === 'checkout' ? 'text-sky-300' : success ? 'text-emerald-300' : 'text-rose-300')}>{message.duplicate?'สแกนซ้ำ':flash === 'checkout' ? 'สแกนออกสำเร็จ' : success ? 'สแกนเข้าสำเร็จ' : 'สแกนไม่ผ่าน'}</span>
-      <b className="mt-1 block truncate text-base font-extrabold text-white">{message.title}</b>
-      <span className="mt-1 block break-words text-sm text-slate-200">{message.detail}</span>
-    </div>
-
-  </div>;
-}
-
-function ScannerView({ swap, token, user, event, events, activeEvent, setActiveEvent, scannerOn, startScanner, stopScanner, deviceMode, scanMode, scanInput, setScanInput, scanPayload, scanMessage, flash, attendance, registered, reserveLeft, openWalkin, scannerLocked, toggleScannerLock }: { token: string; user: User; event: Event; events: Event[]; activeEvent: string; setActiveEvent: (id: string) => void; scannerOn: boolean; startScanner: () => void; stopScanner: () => void; deviceMode: Event['scan_mode']; scanMode: (mode: Event['scan_mode']) => void; scanInput: string; setScanInput: (s: string) => void; scanPayload: (s: string) => Promise<void>; scanMessage: { ok: boolean; duplicate?:boolean; title: string; detail: string } | null; flash: string; attendance: number; registered: number; reserveLeft: number; openWalkin: () => void; scannerLocked: boolean; toggleScannerLock: () => void; swap:()=>void }) {
+function ScannerView({ checking, swap, token, user, event, events, activeEvent, setActiveEvent, scannerOn, startScanner, stopScanner, deviceMode, scanMode, scanInput, setScanInput, scanPayload, scanMessage, flash, attendance, registered, reserveLeft, openWalkin, scannerLocked, toggleScannerLock }: { checking: boolean; token: string; user: User; event: Event; events: Event[]; activeEvent: string; setActiveEvent: (id: string) => void; scannerOn: boolean; startScanner: () => void; stopScanner: () => void; deviceMode: Event['scan_mode']; scanMode: (mode: Event['scan_mode']) => void; scanInput: string; setScanInput: (s: string) => void; scanPayload: (s: string) => Promise<void>; scanMessage: { ok: boolean; duplicate?:boolean; title: string; detail: string } | null; flash: string; attendance: number; registered: number; reserveLeft: number; openWalkin: () => void; scannerLocked: boolean; toggleScannerLock: () => void; swap:()=>void }) {
   const pct = registered ? Math.round(attendance / registered * 100) : 0;
-  return <div className={cx('staff-workspace space-y-5 rounded-[30px] p-1 transition', flash === 'success' ? 'scanner-flash-success' : flash === 'checkout' ? 'scanner-flash-checkout' : flash === 'error' ? 'scanner-flash-error' : '')}>
+  const outcome: ScanKind | undefined = scanMessage?.duplicate ? 'duplicate' :
+    flash === 'success' || flash === 'checkout' || flash === 'error' ? flash : undefined;
+  return <div className="staff-workspace space-y-5 rounded-[30px] p-1">
     {/* Scanner Header Bar */}
     <div className="ep-staff-header flex flex-wrap items-end justify-between gap-3 px-2">
       <div>
@@ -1774,31 +1747,13 @@ function ScannerView({ swap, token, user, event, events, activeEvent, setActiveE
           <button type="button" onClick={openWalkin} className="action-secondary"><UserCheck size={18} /><span>เพิ่มรายชื่อ<span className="ep-scan-suffix">หน้างาน</span></span></button>
         </div>
         {/* Camera Viewport */}
-        <div className="relative flex min-h-[240px] sm:min-h-[320px] items-center justify-center overflow-hidden rounded-[24px] bg-slate-950">
-          <div className="absolute inset-0 opacity-30" style={{ backgroundImage: 'radial-gradient(#94a3b8 1px,transparent 1px)', backgroundSize: '20px 20px' }} />
-          <div className="absolute left-5 top-5 z-10 flex items-center gap-2 rounded-full bg-slate-900/80 px-3 py-2 text-sm font-semibold text-white">
-            <span className={cx('h-2 w-2 rounded-full', scannerOn ? 'animate-pulse bg-emerald-400' : 'bg-slate-500')} />
-            {scannerOn ? 'กล้องเปิดอยู่' : 'กล้องปิดอยู่'}
-          </div>
+        <div className="ep-camera" data-on={scannerOn}>
           <div id="aru-reader" className="relative z-[1] w-full max-w-[520px] overflow-hidden rounded-xl [&_video]:rounded-xl [&_video]:object-cover [&_img]:hidden" />
-          {!scannerOn && <div className="ep-idle-camera absolute inset-0 z-[2] flex flex-col items-center justify-center px-6 text-center">
-            <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-[26px] border border-white/15 bg-white/10 text-amber-300">
-              <ScanLine size={32} />
-            </div>
-            <b className="text-sm text-white">พร้อมสแกน QR Code</b>
-            <span className="mt-1 max-w-xs text-sm leading-5 text-slate-500">แตะ “เปิดกล้องสแกน QR” แล้วให้นักศึกษาแสดง QR</span>
-            <div className="pointer-events-none absolute left-1/2 top-1/2 h-56 w-56 -translate-x-1/2 -translate-y-1/2 rounded-[28px] border-2 border-amber-300/70" />
-          </div>}
-          {scannerOn && <div className="pointer-events-none absolute left-1/2 top-1/2 z-[2] h-56 w-56 -translate-x-1/2 -translate-y-1/2 rounded-[28px] border-2 border-amber-300/80" />}
-          <ScanResultEffect message={scanMessage} flash={flash} />
+          <Viewfinder active={scannerOn} checking={checking} />
+          <ScanFlash signal={scanMessage} kind={outcome} title={scanMessage?.title} detail={scanMessage?.detail} />
         </div>
         {scannerOn&&<CameraTools reader="aru-reader" swap={swap}/>}
-        <div role="status" aria-live="polite" aria-atomic="true" className={cx('mt-3 rounded-xl border px-4 py-3',
-          !scanMessage ? 'border-slate-200 bg-slate-50' : scanMessage.duplicate?'border-amber-300 bg-amber-50':scanMessage.ok ? 'border-emerald-200 bg-emerald-50' : 'border-rose-200 bg-rose-50')}>
-          <p className="text-xs font-semibold text-slate-600">สถานะเครื่องสแกน</p>
-          <p className="mt-1 break-words text-base font-bold text-slate-900">{scanMessage?.title || 'รอเปิดกล้อง'}</p>
-          {scanMessage && <p className="mt-1 break-words text-sm text-slate-700">{scanMessage.detail}</p>}
-        </div>
+        <ScanReceipt kind={outcome} title={scanMessage?.title || 'รอเปิดกล้อง'} detail={scanMessage?.detail} />
 
         <ScanHistory key={activeEvent} eventId={activeEvent} token={token} change={scanMessage} />
         <details className="mt-3"><summary className="cursor-pointer py-2 text-sm text-slate-600">ทดสอบด้วยข้อมูล QR</summary>
@@ -1970,9 +1925,9 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
   const [newMajor, setNewMajor] = useState<Record<string, string>>({});
   const [facultyDrafts, setFacultyDrafts] = useState<Record<string, string>>({});
   const [majorDrafts, setMajorDrafts] = useState<Record<string, string>>({});
-  const saveCatalogItem = (action: CatalogAction, faculty: AcademicFaculty, facultyName = '', major?: AcademicMajor, majorName = '') => {
-    if (action === 'DELETE_FACULTY' && !window.confirm(`ลบคณะ “${faculty.name}” และสาขาทั้งหมดในคณะนี้หรือไม่?`)) return;
-    if (action === 'DELETE_MAJOR' && major && !window.confirm(`ลบสาขา “${major.name}” หรือไม่?`)) return;
+  const saveCatalogItem = async (action: CatalogAction, faculty: AcademicFaculty, facultyName = '', major?: AcademicMajor, majorName = '') => {
+    if (action === 'DELETE_FACULTY' && !(await confirmAction(`ลบคณะ “${faculty.name}” และสาขาทั้งหมดในคณะนี้หรือไม่?`, { title: 'ลบคณะและสาขา', accept: 'ลบคณะ', danger: true }))) return;
+    if (action === 'DELETE_MAJOR' && major && !(await confirmAction(`ลบสาขา “${major.name}” หรือไม่?`, { title: 'ลบสาขาวิชา', accept: 'ลบสาขา', danger: true }))) return;
     void manageAcademicCatalog(action, faculty.id, facultyName, major?.id || '', majorName);
   };
   useEffect(() => setRedirectDraft(selectedEvent.redirect_url_year1), [selectedEvent.id, selectedEvent.redirect_url_year1]);
@@ -2090,7 +2045,7 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
     let population = reportPopulation;
     if (supabase && sessionToken) {
       const { data, error } = await supabase.rpc('load_workspace', { p_session_token: sessionToken });
-      if (error || !data?.success) { window.alert('โหลดรายชื่อสำหรับส่งออกไม่สำเร็จ กรุณาลองอีกครั้ง'); return; }
+      if (error || !data?.success) { await showNotice('ส่งออกไม่สำเร็จ', 'โหลดรายชื่อสำหรับส่งออกไม่สำเร็จ กรุณาลองอีกครั้ง'); return; }
       const latest = workspaceStore(data); const people = new Map(latest.users.map(person => [person.id, person]));
       population = latest.regs.filter(reg => reg.event_id === selectedEventId).map(reg => ({ reg, person: people.get(reg.user_id) })).filter((row): row is { reg: Registration; person: User } => Boolean(row.person));
     }

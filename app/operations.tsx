@@ -1,5 +1,6 @@
 'use client';
 
+import { showNotice } from '@/app/action-dialog';
 import { useEffect, useState } from 'react';
 import {Metrics,ScanCounts} from './visuals';
 import { createPortal } from 'react-dom';
@@ -127,7 +128,7 @@ type EventInfo={title:string;activity_hours:number;location:string};
 
 function printReport(event:EventInfo,stats:Stats,counts:[string,string|number][]) {
   const win=window.open('','_blank');
-  if (!win) {window.alert('กรุณาอนุญาตหน้าต่างใหม่เพื่อพิมพ์รายงาน');return;}
+  if (!win) {void showNotice('เปิดรายงานไม่ได้', 'กรุณาอนุญาตหน้าต่างใหม่เพื่อพิมพ์รายงาน');return;}
   win.opener=null;
   const doc=win.document;
   doc.title='รายงานสรุปกิจกรรม '+event.title;

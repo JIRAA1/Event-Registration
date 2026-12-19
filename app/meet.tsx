@@ -1,5 +1,7 @@
 'use client';
+import { confirmAction, askText } from '@/app/action-dialog';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { LoadingMark, ScanFlash, ScanReceipt, Viewfinder, TicketFrame, type ScanKind } from './feedback';
 import { QRCodeCanvas } from 'qrcode.react';
 import { CalendarDays, Trophy, ScanLine, ChevronRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -25,9 +27,6 @@ import {
   History,
   Medal,
   Camera,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
   Trash2,
   RotateCcw,
   RefreshCw,
@@ -312,11 +311,11 @@ export default function Meets({
         <h2>
           <ScanLine size={20} /> งานสแกนของสโมสร
         </h2>
-        <p role="status">
-          {loaded
-            ? 'ยังไม่มีงานสแกนที่ได้รับมอบหมาย กรุณาแจ้งชื่อบัญชีให้แอดมินเพิ่มในวันที่ปฏิบัติงาน'
-            : 'กำลังตรวจสอบงานที่ได้รับมอบหมาย…'}
-        </p>
+        {loaded ? (
+          <p role="status">ยังไม่มีงานสแกนที่ได้รับมอบหมาย กรุณาแจ้งชื่อบัญชีให้แอดมินเพิ่มในวันที่ปฏิบัติงาน</p>
+        ) : (
+          <LoadingMark label="กำลังตรวจสอบงานที่ได้รับมอบหมาย" />
+        )}
         {loaded && <button onClick={reload}>ตรวจสอบอีกครั้ง</button>}
       </section>
     );
@@ -408,6 +407,7 @@ export default function Meets({
           <button onClick={() => tell('')}>ปิด</button>
         </div>
       )}
+      {busy && <LoadingMark overlay label="กำลังบันทึกข้อมูล" />}
       <fieldset disabled={busy}>
         {admin && !add && (
           <details className="meet-trash">
@@ -428,8 +428,13 @@ export default function Meets({
                 <button
                   type="button"
                   className="light"
-                  onClick={() => {
-                    if (confirm('กู้คืน “' + record.title + '” เป็นฉบับร่างพร้อมข้อมูลเดิมหรือไม่?'))
+                  onClick={async () => {
+                    if (
+                      await confirmAction('กู้คืน “' + record.title + '” เป็นฉบับร่างพร้อมข้อมูลเดิมหรือไม่?', {
+                        title: 'กู้คืนกิจกรรม',
+                        accept: 'กู้คืน',
+                      })
+                    )
                       void run('restore', { event: record.id, title: record.title });
                   }}
                 >
@@ -790,9 +795,22 @@ function Card({
   }, [token, event, day, gps.ready, gps.read, reload]);
   return (
     <div className="grid justify-items-center gap-2">
+      {qr ? (
+        <TicketFrame>
+          <QRCodeCanvas
+            value={'ARUM:' + qr}
+            size={448}
+            marginSize={4}
+            style={{ width: 224, height: 224 }}
+            level="M"
+            aria-label="QR กิจกรรมประจำวัน"
+          />
+        </TicketFrame>
+      ) : (
+        !err && <LoadingMark label="กำลังโหลด QR" />
+      )}
+      {(qr || err) && <p>{err || 'ใช้สำหรับวันนี้ · QR เปลี่ยนอัตโนมัติ'}</p>}
       <LocationAccess compact gps={gps} />
-      {qr && <QRCodeCanvas value={'ARUM:' + qr} size={212} marginSize={4} />}
-      <p>{err || 'ใช้สำหรับวันนี้ · QR เปลี่ยนอัตโนมัติ'}</p>
     </div>
   );
 }
@@ -802,10 +820,10 @@ function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
     busy = useRef(false),
     last = useRef({ value: '', at: 0 });
   const [front, face] = useState(false);
-  const [duplicate, markDuplicate] = useState(false);
-  const [on, toggle] = useState(false),
-    [result, set] = useState(''),
-    [ok, success] = useState(false);
+  const [on, toggle] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState<{ kind: ScanKind; title: string }>();
+  const [issue, setIssue] = useState('');
   const [records, history] = useState<{
     total: number;
     items: { action: string; at: string; detail: string; student: string; alert: string }[];
@@ -813,44 +831,68 @@ function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
   const load = useCallback(
     () =>
       api(token, 'history', { event: event.id, day: d.id })
-        .then(history)
-        .catch((e) => set(message(e))),
+        .then((data) => {
+          history(data);
+          setIssue('');
+        })
+        .catch(() => setIssue('โหลดประวัติการสแกนไม่ได้')),
     [token, d.id, event.id],
   );
   useEffect(() => {
     void load();
   }, [load]);
   const scan = async (value: string) => {
-    if (busy.current || (last.current.value === value && Date.now() - last.current.at < 2500)) return;
+    if (
+      busy.current ||
+      document.querySelector('dialog:modal') ||
+      (last.current.value === value && Date.now() - last.current.at < 2500)
+    )
+      return;
     last.current = { value, at: Date.now() };
     busy.current = true;
-    success(false);
-    markDuplicate(false);
+    setChecking(true);
+    setResult(undefined);
     try {
       if (!/^ARUM:[a-f0-9-]{36}$/i.test(value)) throw Error('โปรดใช้ QR ของกิจกรรมหลายวัน');
       const send = (reason?: string) =>
         api(token, 'scan', { event: event.id, day: d.id, ticket: value.slice(5), fix: gps.read(), reason });
       let res = await send();
       if (res.confirm) {
-        const reason = window.prompt(res.confirm + ' · ตรวจตัวจริงก่อนยืนยัน ระบุเหตุผลอย่างน้อย 4 ตัวอักษร');
+        const reason = await askText(
+          res.confirm +
+            (res.distance != null ? ' · ห่างจากจุดสแกน ' + res.distance + ' เมตร' : '') +
+            '\nตรวจบัตรนักศึกษาตัวจริงก่อนยืนยัน',
+          {
+            title: 'ตรวจสอบตำแหน่งก่อนสแกน',
+            accept: 'ยืนยันการสแกน',
+            field: {
+              label: 'เหตุผลที่ยืนยัน',
+              min: 4,
+              max: 200,
+              placeholder: 'เช่น ตรวจบัตรแล้ว สัญญาณ GPS คลาดเคลื่อน',
+            },
+          },
+        );
         if (!reason || reason.trim().length < 4) throw Error('ไม่ได้ยืนยัน');
         res = await send(reason);
       }
       if (res.duplicate) {
-        markDuplicate(true);
+        setResult({ kind: 'duplicate', title: res.error || 'รหัสนี้ถูกสแกนแล้ว' });
         soundEngine.playDuplicate();
-        set(res.error);
       } else if (res.error || res.confirm) throw Error(res.error || res.confirm);
       else {
-        success(true);
-        set([res.message, res.alert].filter(Boolean).join(' · '));
+        setResult({
+          kind: res.state === 'DONE' ? (d.minutes.some((m) => m === -1) ? 'done' : 'checkout') : 'success',
+          title: [res.message, res.alert].filter(Boolean).join(' · '),
+        });
         if (res.state === 'DONE') soundEngine.playCheckOutSuccess();
         else soundEngine.playCheckInSuccess();
       }
     } catch (e) {
-      set(message(e));
+      setResult({ kind: 'error', title: message(e) });
       soundEngine.playError();
     } finally {
+      setChecking(false);
       busy.current = false;
       void load();
     }
@@ -876,7 +918,7 @@ function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
     void start().catch(() => {
       if (alive) {
         toggle(false);
-        set('เปิดกล้องไม่ได้ ตรวจสอบสิทธิ์กล้อง');
+        setIssue('เปิดกล้องไม่ได้ ตรวจสอบสิทธิ์กล้อง');
       }
     });
     return () => {
@@ -899,11 +941,16 @@ function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
         {time(d.starts)} – {time(d.ends)}
       </p>
       <LocationAccess gps={gps} />
-      <div id="meet-camera" className="mx-auto w-full max-w-md overflow-hidden rounded-xl" />
+      <div className="ep-camera ep-meet-camera" data-on={on}>
+        <div id="meet-camera" className="relative z-[1] mx-auto w-full max-w-md overflow-hidden rounded-xl" />
+        <Viewfinder active={on} checking={checking} />
+        <ScanFlash signal={result ?? null} kind={result?.kind} title={result?.title} />
+      </div>
       <button
         disabled={unavailable}
         onClick={() => {
           soundEngine.unlockAudio();
+          setIssue('');
           toggle(!on);
         }}
       >
@@ -921,17 +968,13 @@ function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
               await reader.stop();
               face(!front);
             } catch {
-              set('สลับกล้องไม่ได้');
+              setIssue('สลับกล้องไม่ได้');
             }
           }}
         />
       )}
-      {result && (
-        <p role="status" className={'ep-result ' + (ok ? 'ok' : duplicate ? 'duplicate' : 'error')}>
-          {ok ? <CheckCircle2 /> : duplicate ? <AlertTriangle /> : <XCircle />}
-          {result}
-        </p>
-      )}
+      {result && <ScanReceipt kind={result.kind} title={result.title} />}
+      {issue && <p role="alert">{issue}</p>}
       <small>ผลสแกนล่าสุดในรอบนี้ · สูงสุด 50 ครั้ง</small>
       <ScanCounts
         kinds={records.items.map((x) =>
@@ -1046,7 +1089,13 @@ function Editor({ run, event, d }: { run: Run; event?: Meet; d?: Day }) {
       }
       if (event) {
         if (has('copy')) {
-          if (!confirm('คัดลอกเงื่อนไขไปทุกวัน? เวลาเปิดและปิดสแกนจะอิงวันที่ของแต่ละรอบ')) return;
+          if (
+            !(await confirmAction('คัดลอกเงื่อนไขไปทุกวัน? เวลาเปิดและปิดสแกนจะอิงวันที่ของแต่ละรอบ', {
+              title: 'คัดลอกเงื่อนไข',
+              accept: 'ใช้ทุกวัน',
+            }))
+          )
+            return;
           const all = event.days.map((b) => ({
             ...days[0],
             day: b.day,
@@ -1310,12 +1359,13 @@ function Imports({ d, run, initial }: { d: Day; run: Run; initial: string }) {
       return;
     }
     if (
-      !confirm(
+      !(await confirmAction(
         'ยืนยันนำเข้า ' +
           rows.length +
           ' รายการ? ' +
           (mode === 'roster' ? 'รายชื่อนี้จะได้รับการรับรองและลงทะเบียนนักกีฬา' : 'รหัสจะถูกแจกให้ผู้รอทันที'),
-      )
+        { title: 'ตรวจสอบก่อนนำเข้า', accept: 'นำเข้าข้อมูล' },
+      ))
     )
       return;
     if (
@@ -1458,7 +1508,7 @@ function Assign({
       faculty.trim() ||
       (hasClub && !cross ? 'สโมสรเฉพาะคณะตนเอง' + (hasStaff ? ' · สตาฟทุกคณะ' : '') : 'ทุกคณะ');
     if (
-      !confirm(
+      !(await confirmAction(
         [
           'มอบหมายผู้สแกน ' + ids.length + ' คน วันที่ ' + date(d.day) + ' หรือไม่?',
           local(since).slice(11) + ' – ' + local(until).slice(11) + ' น. · ' + scope,
@@ -1467,7 +1517,8 @@ function Assign({
         ]
           .filter(Boolean)
           .join('\n'),
-      )
+        { title: 'มอบหมายผู้สแกน', accept: 'มอบหมาย' },
+      ))
     )
       return;
     pending.current = true;
@@ -1943,9 +1994,15 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign }: Props
       )}
       <nav className="ep-manage-actions">
         <button
-          onClick={() => {
+          onClick={async () => {
             if (
-              confirm(e.published ? 'พักงานและปิดการเข้าถึงของนักศึกษาและผู้สแกน?' : 'เปิดกิจกรรมให้เห็นทุกคน?')
+              await confirmAction(
+                e.published ? 'พักงานและปิดการเข้าถึงของนักศึกษาและผู้สแกน?' : 'เปิดกิจกรรมให้เห็นทุกคน?',
+                {
+                  title: e.published ? 'พักการเผยแพร่' : 'เผยแพร่กิจกรรม',
+                  accept: e.published ? 'พักการเผยแพร่' : 'เผยแพร่',
+                },
+              )
             )
               void act('settings', { published: !e.published });
           }}
@@ -2092,10 +2149,16 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign }: Props
           <details open hidden={panel !== 'Passcode'}>
             <summary>โอนรหัสเหลือหลังปิดรอบ</summary>
             <form
-              onSubmit={(ev) => {
+              onSubmit={async (ev) => {
                 ev.preventDefault();
-                if (confirm('โอนรหัสที่ยังไม่แจกทุกกองของวันนี้ไปกองที่เลือก?'))
-                  void act('transfer', { day: d.id, ...Object.fromEntries(new FormData(ev.currentTarget)) });
+                const destination = Object.fromEntries(new FormData(ev.currentTarget));
+                if (
+                  await confirmAction('โอนรหัสที่ยังไม่แจกทุกกองของวันนี้ไปกองที่เลือก?', {
+                    title: 'โอน Passcode',
+                    accept: 'โอนรหัส',
+                  })
+                )
+                  void act('transfer', { day: d.id, ...destination });
               }}
             >
               <select aria-label="ปลายทาง" name="to">
@@ -2240,8 +2303,12 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign }: Props
         <summary>รายชื่อ / รับรอง / แก้ไข · {people.length} รายการ</summary>
         {people.slice(page * 25, page * 25 + 25).map((x) => {
           const b = lookup(x.did);
-          const change = (category: number, sports: string[]) => {
-            const reason = prompt('ยืนยันการแก้ไขของ ' + x.name + ' ' + date(b.day) + ' ระบุเหตุผล');
+          const change = async (category: number, sports: string[]) => {
+            const reason = await askText(x.name + ' · ' + date(b.day), {
+              title: 'แก้ไขการเข้าร่วม',
+              accept: 'บันทึกการแก้ไข',
+              field: { label: 'เหตุผลที่แก้ไข', placeholder: 'ระบุเหตุผลเพื่อบันทึกในประวัติ' },
+            });
             if (reason?.trim())
               void act('edit', { rows: [{ sid: x.sid, date: b.day, cat: category, sports }], reason });
           };
@@ -2263,8 +2330,12 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign }: Props
                   {e.sports && (
                     <button
                       className="light"
-                      onClick={() => {
-                        const s = prompt('กีฬา คั่นด้วยจุลภาค · ' + b.sports.join(', '));
+                      onClick={async () => {
+                        const s = await askText('กีฬาในรอบนี้ · ' + b.sports.join(', '), {
+                          title: 'ปรับกีฬาของ ' + x.name,
+                          accept: 'ถัดไป',
+                          field: { label: 'กีฬา คั่นด้วยจุลภาค', placeholder: 'เช่น ฟุตบอล, วอลเลย์บอล' },
+                        });
                         if (s) change(2, split(s));
                       }}
                     >
@@ -2280,8 +2351,15 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign }: Props
               )}
               {['IN', 'BOOKED'].includes(x.state) && (
                 <button
-                  onClick={() => {
-                    const reason = prompt('ตรวจหลักฐานและยืนยันผู้ตกหล่นเพื่อรับสิทธิ์ ระบุเหตุผล');
+                  onClick={async () => {
+                    const reason = await askText(
+                      x.name + ' · ' + date(b.day) + '\nตรวจหลักฐานการเข้าร่วมก่อนให้สิทธิ์รับรหัส',
+                      {
+                        title: 'ยืนยันผู้ตกหล่น',
+                        accept: 'ยืนยันให้สิทธิ์',
+                        field: { label: 'เหตุผลที่ให้สิทธิ์', min: 5 },
+                      },
+                    );
                     if (reason) void act('recover', { day: b.id, sid: x.sid, reason });
                   }}
                 >
@@ -2317,8 +2395,13 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign }: Props
             สำเร็จ {x.ok} · ซ้ำ {x.dup} · ไม่ผ่าน {x.fail}
             {x.enabled && (
               <button
-                onClick={() => {
-                  if (confirm('ระงับสิทธิ์สแกนของ ' + x.name + ' วันที่ ' + date(lookup(x.did).day) + '?'))
+                onClick={async () => {
+                  if (
+                    await confirmAction(
+                      'ระงับสิทธิ์สแกนของ ' + x.name + ' วันที่ ' + date(lookup(x.did).day) + '?',
+                      { title: 'ระงับสิทธิ์ผู้สแกน', accept: 'ระงับสิทธิ์', danger: true },
+                    )
+                  )
                     void act('assign', { day: x.did, sid: x.sid, enabled: false });
                 }}
               >

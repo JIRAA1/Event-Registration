@@ -15,6 +15,8 @@ def test_monitor(browser):
     page.set_default_timeout(8000)
     errors, waiting, monitor, heartbeat = [], [], [], []
     page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('dialog', lambda dialog: (errors.append(dialog.type), dialog.dismiss()))
+    scans = []
     workspace = {}
     headers = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
                'access-control-allow-methods': 'POST,GET,OPTIONS'}
@@ -44,6 +46,16 @@ def test_monitor(browser):
             data = dict(success=True)
         if method == 'ops_ping':
             data = True
+        if method == 'ops_scan':
+            scans.append(req.post_data_json['p_ticket'])
+            data = [
+                dict(success=True, new_status='ATTENDING', full_name='Test User'),
+                dict(success=True, new_status='COMPLETED', full_name='Test User'),
+                dict(success=False, duplicate=True, message='สแกนซ้ำแล้ว'),
+                dict(success=False, message='รหัสหมดอายุ'),
+            ][len(scans) - 1]
+        if method == 'admin_delete_event':
+            errors.append('delete_event called after cancel')
         if method == 'meet_api':
             data = dict(events=[], time='2026-12-01')
         route.fulfill(json=data, headers=headers)
@@ -75,6 +87,11 @@ def test_monitor(browser):
         workspace.update(success=not expired, user=account, users=[account], events=events,
                          registrations=[], passcodes=[])
         waiting.pop(0).fulfill(json=workspace, status=status, headers=headers)
+        if status == 200 and not expired:
+            for _ in range(80):
+                if heartbeat:
+                    break
+                page.wait_for_timeout(100)
         page.wait_for_timeout(600)
 
     page.route_web_socket('**/*', lambda socket: None)
@@ -87,6 +104,15 @@ def test_monitor(browser):
     page.locator('select').filter(has=page.locator(f'option[value="{SECOND}"]')).first.select_option(SECOND)
     page.wait_for_timeout(500)
     assert monitor == [FIRST, SECOND], monitor
+    page.get_by_role('button', name='กิจกรรมทั่วไป', exact=True).click()
+    delete = page.get_by_role('button', name='ลบกิจกรรมนี้', exact=True)
+    delete.click()
+    decision = page.locator('dialog.ep-decision[open]')
+    decision.wait_for()
+    assert SECOND in decision.inner_text()
+    page.keyboard.press('Escape')
+    decision.wait_for(state='detached')
+    assert delete.evaluate('e => document.activeElement === e')
     restore('ADMIN', [])
     page.locator('.admin-workspace').wait_for()
     assert monitor == []
@@ -96,6 +122,14 @@ def test_monitor(browser):
     assert not monitor and heartbeat == [None], heartbeat
     restore('STAFF', [FIRST])
     assert not monitor and heartbeat == [FIRST], heartbeat
+    page.get_by_text('ทดสอบด้วยข้อมูล QR', exact=True).click()
+    entry = page.get_by_placeholder('วางข้อมูล QR จากบัตรกิจกรรม')
+    for i, kind in enumerate(['success', 'checkout', 'duplicate', 'error']):
+        entry.fill('ARU1:' + FIRST[:-1] + str(i))
+        entry.press('Enter')
+        page.locator(f'.ep-scan-flash[data-result="{kind}"]').wait_for()
+        page.locator(f'.ep-receipt[data-result="{kind}"]').wait_for()
+    assert len(scans) == 4
     restore('ADMIN', [], 503)
     assert not monitor and not heartbeat
     page.get_by_role('button', name='ลองอีกครั้ง', exact=True).wait_for()
@@ -105,9 +139,15 @@ def test_monitor(browser):
     page.locator('#login-id').wait_for()
     assert not monitor and not heartbeat
     assert not page.evaluate("sessionStorage.getItem('aru-session-token')")
+    page.locator('#login-card').get_by_role('button', name='เข้าสู่ระบบ', exact=True).click()
+    page.locator('.ep-field-hint').wait_for()
+    assert page.locator('#login-id').evaluate('e => document.activeElement === e')
+    page.fill('#login-id', 'Test User')
+    page.locator('.ep-field-hint').wait_for(state='detached')
     assert not errors, errors
     page.close()
     print('PASS delayed workspace, admin monitor, switching, empty and invalid IDs, club/staff heartbeat, retry')
+    print('PASS login validation, cancel and focus restoration, scan feedback')
 
 
 if __name__ == '__main__':

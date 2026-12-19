@@ -22,23 +22,9 @@ button { cursor:pointer; }
 .login-action-shine { background:linear-gradient(110deg,transparent 18%,rgba(255,255,255,.13) 42%,transparent 62%); transform:translateX(-120%); transition:transform .75s ease; }
 .login-action:hover .login-action-shine { transform:translateX(120%); }
 .hex { clip-path:polygon(25% 5%,75% 5%,100% 50%,75% 95%,25% 95%,0 50%); }
-.scanner-flash-success { animation:greenflash .85s ease-out; }
-.scanner-flash-checkout { animation:goldflash .95s ease-out; }
-.scanner-flash-error { animation:redflash .75s ease-out; }
-@keyframes greenflash { 0%,100%{box-shadow:inset 0 0 0 0 transparent} 28%{box-shadow:inset 0 0 0 5px rgba(16,185,129,.75),0 0 34px rgba(16,185,129,.25)} }
-@keyframes goldflash { 0%,100%{box-shadow:inset 0 0 0 0 transparent} 28%{box-shadow:inset 0 0 0 5px rgba(250,204,21,.8),0 0 38px rgba(250,204,21,.3)} }
-@keyframes redflash { 0%,100%{box-shadow:inset 0 0 0 0 transparent} 28%{box-shadow:inset 0 0 0 5px rgba(244,63,94,.75),0 0 30px rgba(244,63,94,.25)} }
-.scan-result-card { animation:scan-result-enter 1.55s cubic-bezier(.2,.8,.2,1) both; }
-.scan-result-orbit { position:relative; }
-.scan-result-halo { border-color:currentColor; opacity:0; animation:scan-halo 1.15s ease-out both; }
-.scan-result-halo-delay { animation-delay:.16s; }
-@keyframes scan-result-enter { 0%{opacity:0;transform:translateY(14px) scale(.86);filter:blur(5px)} 18%{opacity:1;transform:translateY(0) scale(1.03);filter:blur(0)} 30%,76%{opacity:1;transform:translateY(0) scale(1)} 100%{opacity:0;transform:translateY(-7px) scale(.97)} }
-@keyframes scan-halo { 0%{opacity:.7;transform:scale(.56)} 78%,100%{opacity:0;transform:scale(1.55)} }
 .page-transition { animation:pageenter .24s ease-out both; }
 @keyframes pageenter { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
-@keyframes progress-sweep { from { transform:translateX(-150%); } to { transform:translateX(260%); } }
-.loading-progress i { animation:progress-sweep 1.2s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .page-transition,.loading-progress i,.login-action-shine,.scan-result-card,.scan-result-halo { animation:none; transition:none; } }
+@media (prefers-reduced-motion: reduce) { .page-transition,.login-action-shine { animation:none; transition:none; } }
 input,select { outline:none; }
 input:focus,select:focus { border-color:#bda150!important; box-shadow:0 0 0 3px rgba(212,175,55,.14); }
 ::selection { background:#f6d968; color:#4a0b08; }
@@ -190,44 +176,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline:3px solid
   }
 }
 
-/* Subtle Laser Scan Effect for QR */
-.qr-frame {
-  position: relative;
-  overflow: hidden;
-  border-radius: 22px;
-  background: #ffffff;
-}
-.qr-laser-beam {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent 0%, #d4af37 25%, #ffffff 50%, #d4af37 75%, transparent 100%);
-  box-shadow: 0 0 14px 2px rgba(212, 175, 55, 0.65);
-  opacity: 0.85;
-  pointer-events: none;
-  animation: laser-scan 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-}
-@keyframes laser-scan {
-  0% { top: 0%; opacity: 0; }
-  15% { opacity: 0.9; }
-  85% { opacity: 0.9; }
-  100% { top: 100%; opacity: 0; }
-}
-
-/* QR Corner Reticles */
-.corner-reticle {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border-color: #d4af37;
-  pointer-events: none;
-}
-.corner-tl { top: 6px; left: 6px; border-top: 2.5px solid; border-left: 2.5px solid; border-top-left-radius: 6px; }
-.corner-tr { top: 6px; right: 6px; border-top: 2.5px solid; border-right: 2.5px solid; border-top-right-radius: 6px; }
-.corner-bl { bottom: 6px; left: 6px; border-bottom: 2.5px solid; border-left: 2.5px solid; border-bottom-left-radius: 6px; }
-.corner-br { bottom: 6px; right: 6px; border-bottom: 2.5px solid; border-right: 2.5px solid; border-bottom-right-radius: 6px; }
-
 /* Action Shine Button */
 .btn-gold-action {
   position: relative;
@@ -302,7 +250,7 @@ summary { list-style-position:inside; }
 .qr-presentation::backdrop { background:#fff; }
 .event-ticket .qr-frame { max-width:100%; }
 .event-ticket canvas { max-width:100%; height:auto!important; }
-.event-ticket .qr-laser-beam { display:none; }
+
 .event-detail-hero { box-shadow:0 8px 28px #4c111a14; }
 @media (max-width:639px) {
   .student-event-card { padding:16px; }
@@ -311,5 +259,5 @@ summary { list-style-position:inside; }
   .staff-workspace :is(input,select,textarea),.admin-workspace :is(input,select,textarea) { font-size:1rem; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .qr-laser-beam,.student-pass-sheen,.scanner-flash-success,.scanner-flash-checkout,.scanner-flash-error { animation:none; }
+  .student-pass-sheen { animation:none; }
 }

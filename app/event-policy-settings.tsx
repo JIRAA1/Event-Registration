@@ -1,4 +1,6 @@
 'use client';
+import { LoadingMark } from '@/app/feedback';
+import { confirmAction } from '@/app/action-dialog';
 import { useEffect, useState } from 'react';
 import { signupRpc, errorText } from '@/lib/event-registration';
 
@@ -30,7 +32,7 @@ export function EventPolicySettings({ token, eventId, refresh }: { token: string
     try {
       const settings = { ...policy, capacity: capacity.trim() ? Number(capacity) : null };
       const preview = await signupRpc<{ affected_count: number; preserved_codes: number; registered_count: number }>('admin_event_policy', { p_token: token, p_event: eventId, p_settings: settings });
-      if (!window.confirm(`ลงทะเบียนแล้ว ${preview.registered_count} คน\nสิทธิ์ Passcode ที่จะเปลี่ยน ${preview.affected_count} คน\nเก็บรหัสที่จับคู่แล้ว ${preview.preserved_codes} รหัสตามเดิม\nยืนยันบันทึกการตั้งค่า?`)) return;
+      if (!(await confirmAction(`ลงทะเบียนแล้ว ${preview.registered_count} คน\nสิทธิ์ Passcode ที่จะเปลี่ยน ${preview.affected_count} คน\nเก็บรหัสที่จับคู่แล้ว ${preview.preserved_codes} รหัสตามเดิม\nยืนยันบันทึกการตั้งค่า?`, { title: 'ตรวจสอบสิทธิ์ Passcode', accept: 'บันทึก' }))) return;
       const result = await signupRpc<Policy>('admin_event_policy', { p_token: token, p_event: eventId, p_settings: settings, p_confirm: true });
       setPolicy(result); setNotice('บันทึกจำนวนรับและสิทธิ์ Passcode แล้ว'); await refresh();
     } catch (e) { setNotice(errorText(e)); } finally { setBusy(false); }
@@ -39,7 +41,7 @@ export function EventPolicySettings({ token, eventId, refresh }: { token: string
     setBusy(true); setNotice('');
     try {
       const years = cohorts.trim() ? cohorts.split(/[,\s]+/).map(Number) : [];
-      if (!window.confirm('บันทึกค่าเริ่มต้นสำหรับกิจกรรมที่สร้างใหม่? กิจกรรมเดิมจะไม่เปลี่ยน')) return;
+      if (!(await confirmAction('บันทึกค่าเริ่มต้นสำหรับกิจกรรมที่สร้างใหม่? กิจกรรมเดิมจะไม่เปลี่ยน', { title: 'ค่าเริ่มต้นกิจกรรม', accept: 'บันทึก' }))) return;
       await signupRpc('admin_passcode_defaults', { p_token: token, p_settings: { academic_year: academicYear, enrollment_years: useCohorts ? years : null } });
       setNotice('บันทึกค่าเริ่มต้นสำหรับกิจกรรมใหม่แล้ว');
     } catch (e) { setNotice(errorText(e)); } finally { setBusy(false); }
@@ -48,7 +50,7 @@ export function EventPolicySettings({ token, eventId, refresh }: { token: string
   return <section className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
     <h3 className="text-lg font-bold">จำนวนรับและสิทธิ์ Passcode</h3>
     {notice && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">{notice}</p>}
-    {!loaded || !policy ? <p>กำลังโหลดการตั้งค่า…</p> : <>
+    {!loaded || !policy ? <LoadingMark label="กำลังโหลดการตั้งค่า" /> : <>
       <p className="text-sm">ลงทะเบียน {policy.registered_count} คน{policy.capacity !== null ? ` / จำนวนรับ ${policy.capacity} คน` : ' · ไม่จำกัดจำนวน'}{policy.capacity !== null && policy.registered_count > policy.capacity ? ` · เกิน ${policy.registered_count - policy.capacity} คน` : ''}<br />{policy.message}</p>
       <form className="space-y-4" onSubmit={e => { e.preventDefault(); void save(); }}>
         <fieldset disabled={busy} className="space-y-4">

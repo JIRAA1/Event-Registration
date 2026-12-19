@@ -1,4 +1,5 @@
 'use client';
+import { confirmAction } from '@/app/action-dialog';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
@@ -21,7 +22,7 @@ export function PasscodeRound({ token, eventId, refresh, onClosed }: { token: st
     const message = action === 'CLOSE'
       ? 'ปิดรอบสแกนนี้? หลังยืนยันจะหยุดสแกนเข้า/ออกตามปกติ ให้แอดมินยืนยันรายการตกหล่นเท่านั้น'
       : `คืนรหัสจากผู้ไม่สแกนออก ${round?.candidates.length || 0} คน? คนเดิมจะไม่ได้รหัสกลับจากการจับคู่อัตโนมัติ`;
-    if (!window.confirm(message)) return;
+    if (!(await confirmAction(message, { title: action === 'CLOSE' ? 'ปิดรอบสแกน' : 'คืน Passcode', accept: action === 'CLOSE' ? 'ปิดรอบ' : 'คืนรหัส', danger: true }))) return;
     setBusy(true); setNotice('');
     try {
       const { data, error } = await supabase.rpc('admin_passcode_round', { p_token: token, p_event: eventId, p_action: action });

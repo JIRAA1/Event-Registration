@@ -1,3 +1,4 @@
+import { confirmAction } from '@/app/action-dialog';
 import { supabase } from './supabase';
 
 const operatorEndpoints = new Set(['register_walkin_student', 'admin_import_event_students', 'admin_enroll_roster_to_event', 'registration_review', 'registration_approve_many', 'registration_station_checkin']);
@@ -13,14 +14,14 @@ export async function capacityRpc(name: string, params: Record<string, unknown>)
     });
     if (preview.error) return preview;
     if (preview.data?.over > 0 && !preview.data?.allow_overflow) {
-      confirmed = window.confirm(`ลงทะเบียนแล้ว ${preview.data.registered_count} คน\nกำลังเพิ่ม ${preview.data.requested} คน\nจะเกินจำนวนรับ ${preview.data.over} คน\nยืนยันรับเกินจำนวน? การยืนยันจะถูกบันทึก`);
+      confirmed = (await confirmAction(`ลงทะเบียนแล้ว ${preview.data.registered_count} คน\nกำลังเพิ่ม ${preview.data.requested} คน\nจะเกินจำนวนรับ ${preview.data.over} คน\nยืนยันรับเกินจำนวน? การยืนยันจะถูกบันทึก`, { title: 'เกินจำนวนรับสมัคร', accept: 'รับเกินจำนวน' }));
       if (!confirmed) return { data: { success: false, message: 'ยกเลิกการเพิ่มรายชื่อ' }, error: null };
     }
   }
   let result = await supabase.rpc(name, { ...params, ...(confirmed ? { p_confirm_capacity: true } : {}) });
   const message = result.error?.message || result.data?.message || '';
   if (!confirmed && operatorEndpoints.has(name) && message.includes('CAPACITY_FULL:') &&
-    window.confirm(`${message.replace('CAPACITY_FULL:', '').trim()}\nยืนยันรับเกินจำนวน? ระบบจะตรวจสิทธิ์และบันทึกการยืนยัน`)) {
+    (await confirmAction(`${message.replace('CAPACITY_FULL:', '').trim()}\nยืนยันรับเกินจำนวน? ระบบจะตรวจสิทธิ์และบันทึกการยืนยัน`, { title: 'เกินจำนวนรับสมัคร', accept: 'รับเกินจำนวน' }))) {
     result = await supabase.rpc(name, { ...params, p_confirm_capacity: true });
   }
   return result;

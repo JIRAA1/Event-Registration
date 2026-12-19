@@ -1,4 +1,5 @@
 'use client';
+import { LoadingMark } from '@/app/feedback';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -132,6 +133,7 @@ function RegistrationForm({ id }: { id: string }) {
   const banner = bannerBackground(info?.banner) || 'url(/event-track.svg)';
   return (
     <main className={styles.wrap}>
+      {busy && !logging && <LoadingMark overlay label="กำลังบันทึกข้อมูล" />}
       <header>
         <Link href="/">
           <Trophy size={20} /> ARU Event Pass
@@ -159,11 +161,7 @@ function RegistrationForm({ id }: { id: string }) {
       {info === null ? (
         <p>ไม่พบกิจกรรมหรือยังไม่เผยแพร่ กรุณาตรวจสอบลิงก์กับผู้จัดงาน</p>
       ) : !info ? (
-        !error && (
-          <div role="status" className="ep-skeleton">
-            กำลังโหลดกิจกรรม…
-          </div>
-        )
+        !error && <LoadingMark label="กำลังโหลดกิจกรรม" />
       ) : (
         <>
           <section
@@ -249,6 +247,7 @@ function RegistrationForm({ id }: { id: string }) {
                   รหัสผ่าน
                   <input name="password" type="password" autoComplete="current-password" required />
                 </label>
+                {busy && logging && <LoadingMark label="กำลังตรวจสอบบัญชี" />}
                 <button disabled={busy}>{busy ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}</button>
                 <small>ใช้บัญชี ARU Event Pass หากยังไม่มีบัญชี กรุณาติดต่อผู้จัดกิจกรรม</small>
                 {message && <p role="alert">{message}</p>}

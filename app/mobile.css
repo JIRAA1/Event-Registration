@@ -581,15 +581,6 @@
   .app-shell .staff-workspace .scanner-controls + .ep-scan-actions > button:first-child {
     flex: 1.4 1 122px;
   }
-  .ep-idle-camera > span,
-  .ep-idle-camera > div:last-child {
-    display: none;
-  }
-  .ep-idle-camera > div:first-child {
-    width: 64px;
-    height: 64px;
-    margin-bottom: 12px;
-  }
 }
 @media (max-width: 360px) {
   .student-event-card .ep-preview + div > span:nth-child(2) {

@@ -92,7 +92,7 @@ export function useLocationAccess(enabled = true) {
   return { message, attempted, ready, loading, accuracy, permissionDenied, request, read };
 }
 
-export function LocationAccess({ gps, compact = false }: { gps: ReturnType<typeof useLocationAccess>; compact?: boolean }) {
+export function LocationAccess({ gps, compact = false, showCardReminder = false }: { gps: ReturnType<typeof useLocationAccess>; compact?: boolean; showCardReminder?: boolean }) {
   if (gps.ready) {
     return (
       <div className="my-2.5 flex items-center justify-between gap-3 rounded-2xl border border-emerald-200/90 bg-emerald-50/80 px-3.5 py-2.5 text-xs text-emerald-900 shadow-sm backdrop-blur-sm">
@@ -144,6 +144,7 @@ export function LocationAccess({ gps, compact = false }: { gps: ReturnType<typeo
         <AlertTriangle size={16} className="text-amber-600 flex-shrink-0 mt-0.5" />
         <div className="flex-1 min-w-0">
           <p className="font-bold">{gps.permissionDenied ? 'ยังไม่ได้อนุญาต GPS' : 'ยังไม่พบสัญญาณ GPS'}</p>
+          {showCardReminder && <p role="status" className="mt-1 font-semibold">แสดง QR พร้อมบัตรนักศึกษาให้เจ้าหน้าที่ตรวจสอบ</p>}
           <p className="mt-0.5 text-[11px] text-amber-800 leading-relaxed">
             {gps.permissionDenied
               ? 'แตะไอคอนข้างที่อยู่เว็บ แล้วอนุญาตตำแหน่งในสิทธิ์เว็บไซต์'

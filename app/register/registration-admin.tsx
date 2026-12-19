@@ -1,4 +1,6 @@
 'use client';
+import { LoadingMark } from '@/app/feedback';
+import { confirmAction } from '@/app/action-dialog';
 import {memo,useEffect,useId,useMemo,useRef,useState} from 'react';
 import {errorText,signupRpc,type QueueState,type SignupInfo} from '@/lib/event-registration';
 import {isSupabaseConfigured} from '@/lib/supabase';
@@ -100,14 +102,14 @@ export const RegistrationAdmin=memo(function RegistrationAdmin({eventId,token,re
     return signupRpc<QueueState>('registration_admin',{p_token:token,p_event:eventId,p_action:action,p_value:value});
   }
   async function review(id:string,decision:string){
-    if(decision==='CANCEL'&&!confirm('ยกเลิกใบสมัครนี้เพื่อให้ยื่นใหม่?'))return;
+    if(decision==='CANCEL'&&!(await confirmAction('ยกเลิกใบสมัครนี้เพื่อให้ยื่นใหม่?', { title: 'ยกเลิกใบสมัคร', accept: 'ยกเลิกใบสมัคร', danger: true })))return;
     await signupRpc('registration_review',{p_token:token,p_id:id,p_decision:decision,p_note:notes[id]||''});
     await refresh();setNotice(decision==='APPROVE'?'อนุมัติและเพิ่มรายชื่อแล้ว':'อัปเดตคำขอแล้ว');
   }
   if(!isSupabaseConfigured)return <p className="bento p-4">เชื่อมต่อ Supabase เพื่อเปิดรับสมัครและใช้เครื่องหน้างาน</p>;
   return <section className="space-y-4">
     {notice && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">{notice}</p>}
-    {!data && <p role="status">กำลังโหลดข้อมูล…</p>}
+    {!data && <LoadingMark label="กำลังโหลดข้อมูล" />}
     {data && <>
       {mode==='queue' && <>
       <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-slate-50 p-3"><b>{data.admission?.message || (data.open?'เปิดรับสมัครออนไลน์':'ปิดรับสมัครออนไลน์')}</b>
@@ -144,7 +146,7 @@ export const RegistrationAdmin=memo(function RegistrationAdmin({eventId,token,re
         <div className="mt-3 space-y-3">
           <p className="break-all text-sm">{data.station?'บัญชีเครื่อง '+data.station:'ยังไม่มีบัญชีเครื่องสำหรับกิจกรรมนี้'}</p>
           <button className="action-secondary" disabled={busy} onClick={()=>void run(async()=>{
-            if(data.station&&!confirm('ออกรหัสผ่านใหม่และยกเลิกเซสชันเครื่องเดิม?'))return;
+            if(data.station&&!(await confirmAction('ออกรหัสผ่านใหม่และยกเลิกเซสชันเครื่องเดิม?', { title: 'เปลี่ยนรหัสเครื่อง', accept: 'ออกรหัสใหม่', danger: true })))return;
             setDevice(await signupRpc('registration_admin',{p_token:token,p_event:eventId,p_action:'STATION'}));
           })}>{data.station?'ออกรหัสผ่านเครื่องใหม่':'สร้างบัญชีเครื่องหน้างาน'}</button>
           {device && <div className="break-all rounded-xl bg-amber-50 p-3 text-sm"><p>{device.username}</p><p>รหัสผ่านเครื่อง {device.password}</p><button className="underline" onClick={()=>setDevice(undefined)}>ซ่อนรหัสผ่าน</button></div>}

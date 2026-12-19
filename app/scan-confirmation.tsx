@@ -19,6 +19,7 @@ export function useSecureScan(context: string) {
   const [warning, setWarning] = useState<Warning | null>(null);
   const answer = useRef<((reason: string | null) => void) | null>(null);
   const busy = useRef(false);
+  const [checking, setChecking] = useState(false);
 
   function settle(reason: string | null) {
     const resolve = answer.current;
@@ -44,6 +45,7 @@ export function useSecureScan(context: string) {
   ) {
     if (busy.current || !supabase) return null;
     busy.current = true;
+    setChecking(true);
     try {
       const client = supabase;
       const send = async (confirmation: {p_confirm?: boolean; p_reason?: string} = {}) => {
@@ -66,10 +68,11 @@ export function useSecureScan(context: string) {
       return response;
     } finally {
       busy.current = false;
+      setChecking(false);
     }
   }
 
-  return { scan, confirmation: warning ? <Confirmation warning={warning} done={settle} /> : null };
+  return { scan, checking, confirmation: warning ? <Confirmation warning={warning} done={settle} /> : null };
 }
 
 const QUICK_REASONS = [

@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/app/action-dialog';
 import { useState, useRef, type ReactNode } from 'react';
 import {
   CalendarDays,
@@ -151,7 +152,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
     }
     if (!signed) return;
     const date = fmt(x.day, { dateStyle: 'long' });
-    if (!window.confirm('ยืนยันยกเลิกการสมัครเฉพาะวันที่ ' + date + ' หรือไม่?')) return;
+    if (!(await confirmAction('ยืนยันยกเลิกการสมัครเฉพาะวันที่ ' + date + ' หรือไม่?', { title: 'ยกเลิกวันเข้าร่วม', accept: 'ยกเลิกวันนี้', danger: true }))) return;
     // Submit only this booking, leaving other dates (including incomplete sports choices) untouched.
     if (await persist([{ date: x.day, cat: 0, sports: [], stamp: x.mine?.stamp }])) {
       resetDay(x.day);

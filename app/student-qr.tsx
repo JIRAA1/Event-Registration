@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { LoadingMark, TicketFrame } from './feedback';
 import { QRCodeCanvas } from 'qrcode.react';
 import { getDeviceSecret } from '@/lib/device-identity';
 import { LocationAccess, useLocationAccess } from './location-access';
@@ -104,33 +105,21 @@ export function StudentQr({ session, eventId }: { session: string; eventId: stri
 
   return (
     <div className="my-5 text-center max-w-sm mx-auto">
-      {/* GPS Status Indicator */}
-      <LocationAccess gps={gps} compact={Boolean(ticket)} />
-
-      {!gps.ready && <p role="status" className="my-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-bold text-amber-900">{gps.loading ? 'กำลังขอตำแหน่ง GPS · แสดง QR ให้เจ้าหน้าที่ได้เลย' : 'ไม่ได้เปิด GPS หรือเข้าถึง GPS ไม่ได้ · กรุณาให้เจ้าหน้าที่ตรวจบัตรก่อนสแกน'}</p>}
       {ticket && remaining > 0 ? (
         <div className="space-y-4">
-          {/* Laser Scan Frame & Corners */}
-          <div className="qr-frame relative mx-auto inline-block p-4 sm:p-5 rounded-3xl bg-white shadow-xl border border-amber-200/60">
-            <div className="corner-reticle corner-tl" />
-            <div className="corner-reticle corner-tr" />
-            <div className="corner-reticle corner-bl" />
-            <div className="corner-reticle corner-br" />
-            <div className="qr-laser-beam" />
-            <div className="qr-ticket flex justify-center">
+          <TicketFrame out={ticket.mode === 'CHECKOUT'}>
               <QRCodeCanvas
                 value={'ARU1:' + ticket.token}
                 size={480}
                 style={{ width: 230, height: 230 }}
-                marginSize={3}
+                marginSize={4}
                 level="M"
                 fgColor="#000000"
                 bgColor="#ffffff"
                 role="img"
                 aria-label="QR กิจกรรมแบบใช้ครั้งเดียว"
               />
-            </div>
-          </div>
+          </TicketFrame>
 
           {/* Mode Pill & Countdown Tracker */}
           <div className="space-y-2">
@@ -193,9 +182,9 @@ export function StudentQr({ session, eventId }: { session: string; eventId: stri
         </div>
       ) : (
         <div className="rounded-2xl bg-slate-50 px-4 py-8 border border-slate-200">
-          <p role="status" className="text-sm font-semibold text-slate-600">
-            {ticket ? 'กำลังต่ออายุบัตร…' : message}
-          </p>
+          {!action && (ticket || message.startsWith('กำลัง'))
+            ? <LoadingMark label={ticket ? 'กำลังต่ออายุบัตร…' : message} />
+            : <p role="status" className="text-sm font-semibold text-slate-600">{message}</p>}
           {action && (
             <button
               type="button"
@@ -210,6 +199,7 @@ export function StudentQr({ session, eventId }: { session: string; eventId: stri
           )}
         </div>
       )}
+      <LocationAccess gps={gps} compact={Boolean(ticket)} showCardReminder={Boolean(ticket && remaining > 0)} />
     </div>
   );
 }
