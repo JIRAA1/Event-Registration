@@ -33,7 +33,7 @@ export function AdmissionCount({ admission, stale = false }: { admission?: Admis
     : cap === null ? 'ไม่จำกัดจำนวนรับ'
     : admission.allow_overflow ? 'ยังเปิดรับสมัคร · รับเกินจำนวนได้'
     : `เหลือ ${Math.max(0, cap - admission.registered_count).toLocaleString('th-TH')} ที่`;
-  return <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700" role="status">
+  return <div className="ep-admission mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700" data-stale={stale} role="status">
     <p className="font-bold">ลงทะเบียนแล้ว {count}{cap !== null ? ` / ${cap.toLocaleString('th-TH')}` : ''} คน</p>
     <p className={full ? 'mt-1 font-semibold text-amber-800' : 'mt-1'}>{detail}</p>
     <p className="mt-1 text-xs text-slate-500">{stale ? 'ข้อมูลล่าสุดที่โหลดได้ · กำลังลองอัปเดตใหม่' : 'นับเฉพาะผู้ยืนยันแล้ว · อัปเดตทุก 30 วินาที'}</p>

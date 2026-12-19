@@ -13,6 +13,7 @@ import {
   Users,
   X,
   ListChecks,
+  SlidersHorizontal,
   ArrowRight,
   LockKeyhole,
 } from 'lucide-react';
@@ -60,7 +61,7 @@ const legend = [
   ['off', 'ปิด'],
   ['picked', 'เลือกแล้ว'],
   ['mine', 'สมัครแล้ว'],
-];
+] as const;
 const fixed = (d: Schedule, now: number) =>
   d.closed ||
   now >= Date.parse(d.ends) ||
@@ -81,6 +82,8 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
   );
   const [edits, change] = useState<Record<string, Choice>>({});
   const [filter, setFilter] = useState('all');
+  const [showTools, toggleTools] = useState(false);
+  const detail = useRef<HTMLElement>(null);
   const [note, tell] = useState('');
   const [saving, wait] = useState(false);
   const pending = useRef(false);
@@ -162,6 +165,8 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
     if (pending.current) return;
     if (invalid) {
       select(invalid.day);
+      if (window.matchMedia('(max-width: 640px)').matches)
+        requestAnimationFrame(() => detail.current?.scrollIntoView({ block: 'start' }));
       setFilter('all');
       tell(
         conflict(invalid)
@@ -191,6 +196,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
       wait(false);
     }
   }
+  const displayedTones = new Set(days.filter((x) => x.day.startsWith(month)).map(tone));
   const ended = d.closed || now >= Date.parse(d.ends);
   return (
     <fieldset className="ep-picker" disabled={saving}>
@@ -219,10 +225,10 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
           ))}
         </div>
       )}
-      <small>แตะวันที่ต้องการเพื่อเลือก และดูที่ว่างรายวัน</small>
+      <small className="ep-calendar-hint">แตะวันที่ต้องการเพื่อเลือก และดูที่ว่างรายวัน</small>
       <div className="ep-columns">
         <div>
-          <div className="ep-month">
+          <div className="ep-month" data-single={months.length === 1}>
             <button
               aria-label="เดือนก่อนหน้า"
               disabled={!m}
@@ -290,15 +296,26 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
               },
             )}
           </div>
-          <div className="ep-legend">
-            {legend.map(([k, v]) => (
-              <span key={k}>
-                <i data-tone={k} />
-                {v}
-              </span>
-            ))}
+          <div className="ep-calendar-foot">
+            <div className="ep-legend">
+              {legend.map(([k, v]) => (
+                <span key={k} data-present={displayedTones.has(k)}>
+                  <i data-tone={k} />
+                  {v}
+                </span>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="ep-toggle-tools"
+              aria-expanded={showTools}
+              onClick={() => toggleTools(!showTools)}
+            >
+              <SlidersHorizontal size={15} />{' '}
+              {filter === 'free' ? 'วันที่ว่าง' : filter === 'mine' ? 'วันของฉัน' : 'ตัวเลือก'}
+            </button>
           </div>
-          <div className="ep-tools">
+          <div className="ep-tools" data-expanded={showTools}>
             <select aria-label="กรองวัน" value={filter} onChange={(ev) => setFilter(ev.target.value)}>
               <option value="all">ทุกวัน</option>
               <option value="free">เฉพาะวันที่ว่าง</option>
@@ -312,10 +329,12 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
           </div>
           {filter === 'mine' && !days.some(booked) && <small>ยังไม่ได้สมัครกิจกรรมนี้</small>}
           {e.sports && (
-            <small>เลือกประเภทก่อนแตะวัน เปลี่ยนประเภทแยกแต่ละวันได้ นักกีฬาต้องได้รับการรับรองก่อนสแกน</small>
+            <small className="ep-sport-help" data-athlete={cat === 2 || active.cat === 2}>
+              <span>เลือกประเภทก่อนแตะวัน เปลี่ยนประเภทแยกแต่ละวันได้ </span>นักกีฬาต้องได้รับการรับรองก่อนสแกน
+            </small>
           )}
         </div>
-        <article className="ep-detail">
+        <article className="ep-detail" ref={detail}>
           <h3>{fmt(d.day, { dateStyle: 'full' })}</h3>
           <small>
             <MapPin /> {d.venue}
@@ -346,39 +365,41 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
                   ? 'ปิดรับหรือแก้ไขแล้ว'
                   : 'ปิดรับ ' + deadline(d.closes) + ' · แก้ไขถึง ' + deadline(d.edits)}
           </small>
-          {labels.slice(0, e.sports ? 2 : 1).map((label, i) => {
-            const free = d.cap[i] - d.counts[i];
-            return (
-              <button
-                type="button"
-                className="ep-seat"
-                key={i}
-                aria-pressed={active.cat === i + 1}
-                disabled={preview || locked(d) || (full(d, i) && !d.waitlist)}
-                onClick={() => {
-                  setCat(i + 1);
-                  pick(d, i + 1);
-                }}
-              >
-                <span>
-                  {label} {active.cat === i + 1 && <Check size={15} />}
-                </span>
-                <b>
-                  {d.counts[i]} / {d.cap[i]}
-                </b>
-                <progress max={Math.max(1, d.cap[i])} value={d.counts[i]} aria-label={label} />
-                <span>
-                  {free > 0
-                    ? 'เหลือ ' + free + ' ที่'
-                    : d.overflow[i]
-                      ? 'รับเกินได้'
-                      : d.waitlist && !locked(d)
-                        ? 'เต็ม · คิวสำรอง'
-                        : 'เต็ม'}
-                </span>
-              </button>
-            );
-          })}
+          <div className="ep-capacity">
+            {labels.slice(0, e.sports ? 2 : 1).map((label, i) => {
+              const free = d.cap[i] - d.counts[i];
+              return (
+                <button
+                  type="button"
+                  className="ep-seat"
+                  key={i}
+                  aria-pressed={active.cat === i + 1}
+                  disabled={preview || locked(d) || (full(d, i) && !d.waitlist)}
+                  onClick={() => {
+                    setCat(i + 1);
+                    pick(d, i + 1);
+                  }}
+                >
+                  <span>
+                    {label} {active.cat === i + 1 && <Check size={15} />}
+                  </span>
+                  <b>
+                    {d.counts[i]} / {d.cap[i]}
+                  </b>
+                  <progress max={Math.max(1, d.cap[i])} value={d.counts[i]} aria-label={label} />
+                  <span>
+                    {free > 0
+                      ? 'เหลือ ' + free + ' ที่'
+                      : d.overflow[i]
+                        ? 'รับเกินได้'
+                        : d.waitlist && !locked(d)
+                          ? 'เต็ม · คิวสำรอง'
+                          : 'เต็ม'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
           {e.sports && active.cat !== 2 && <small>{d.sports.join(' · ')}</small>}
           {active.cat === 2 && (
             <div className="ep-games">
@@ -436,18 +457,21 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
       {!preview && e.accepting && (
         <div className="save ep-save">
           <b>
-            เลือก {selected.length} / {e.max_days} วัน
+            <span>เลือก </span>
+            {selected.length} / {e.max_days} วัน
           </b>
           {!!rows.length && (
             <button
               type="button"
-              className="light"
+              className="light ep-clear-days"
+              aria-label="ล้างที่เลือก"
+              title="ล้างที่เลือก"
               onClick={() => {
                 change({});
                 tell('');
               }}
             >
-              ล้างที่เลือก
+              ล้าง<span>ที่เลือก</span>
             </button>
           )}
           <button

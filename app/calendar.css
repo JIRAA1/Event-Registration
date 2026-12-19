@@ -238,3 +238,209 @@
     min-height: 52px;
   }
 }
+
+.meet .ep-picker .ep-toggle-tools {
+  display: none;
+}
+@media (max-width: 640px) {
+  .meet .ep-picker {
+    padding-top: 0;
+  }
+  .ep-picker .ep-heading {
+    margin: 0 0 14px;
+  }
+  .meet .ep-heading h2 {
+    color: var(--ink);
+    font-size: 1.06rem;
+  }
+  .ep-heading h2 svg {
+    color: var(--wine);
+  }
+  .ep-heading > span {
+    padding: 0;
+    background: none;
+    color: #64748b;
+    font-weight: 500;
+  }
+  .ep-picker .ep-roles {
+    margin: 0 0 18px;
+  }
+  .meet .ep-picker .ep-calendar-hint,
+  .ep-picker .ep-month[data-single='true'] button,
+  .ep-legend span[data-present='false'],
+  .ep-picker .ep-tools[data-expanded='false'],
+  .meet .ep-picker .ep-sport-help[data-athlete='false'],
+  .ep-picker .ep-sport-help span {
+    display: none;
+  }
+  .ep-picker .ep-month[data-single='true'] {
+    justify-content: center;
+    margin-bottom: 8px;
+  }
+  .ep-days {
+    gap: 5px;
+  }
+  .ep-days > span:nth-child(-n + 7) {
+    font-weight: 500;
+    color: #778499;
+  }
+  .ep-picker [data-tone='free'] {
+    --bg: #f5f7fa;
+    --fg: #26364a;
+  }
+  .ep-picker [data-tone='picked'] {
+    --bg: var(--wine);
+  }
+  .ep-picker [data-tone='mine'] {
+    --bg: #126859;
+  }
+  .ep-picker .ep-days button[data-tone='free'] i {
+    background: #38a582;
+    width: 4px;
+    height: 4px;
+  }
+  .ep-picker .ep-legend i[data-tone='free'] {
+    background: #38a582;
+  }
+  .ep-picker .ep-days button[aria-current] {
+    outline: 1px solid #ac7f87;
+    outline-offset: 1px;
+  }
+  .ep-picker .ep-days button[aria-current][aria-pressed='true'] {
+    outline: 2px solid #c79472;
+  }
+  .ep-calendar-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin: 8px 0 4px;
+  }
+  .ep-picker .ep-legend i[data-tone='full'] {
+    background: #f08b99;
+  }
+  .ep-picker .ep-legend i[data-tone='low'] {
+    background: #eaa124;
+  }
+  .ep-calendar-foot .ep-legend {
+    margin: 0;
+    justify-content: start;
+    gap: 4px 10px;
+    color: #475569;
+  }
+  .ep-legend i {
+    width: 8px;
+    height: 8px;
+    border: none;
+  }
+  .meet .ep-picker button.ep-toggle-tools {
+    display: inline-flex;
+    flex-shrink: 0;
+    min-height: 44px;
+    background: transparent;
+    color: var(--wine);
+    padding: 6px 0;
+    font-size: 0.86rem;
+    gap: 5px;
+  }
+  .meet .ep-picker button.ep-toggle-tools[aria-expanded='true'] {
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
+  .ep-picker .ep-tools {
+    margin-bottom: 12px;
+  }
+  .ep-picker .ep-tools select {
+    max-width: 100%;
+  }
+  .meet .ep-picker .ep-detail {
+    border: 0;
+    border-top: 1px solid var(--edge);
+    border-radius: 0;
+    padding: 16px 0 0;
+    margin: 0;
+    background: transparent;
+    scroll-margin-top: 90px;
+  }
+  .meet .ep-detail h3 {
+    font-size: 1rem;
+    color: var(--ink);
+  }
+  .ep-capacity {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+    gap: 8px;
+  }
+  .meet .ep-capacity button.ep-seat {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px;
+    gap: 5px;
+    margin: 10px 0;
+  }
+  .ep-capacity .ep-seat b {
+    text-align: left;
+    font-size: 1rem;
+  }
+  .ep-capacity .ep-seat progress {
+    height: 6px;
+  }
+  .ep-picker .ep-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 4px 0;
+  }
+  .ep-chips button {
+    flex-shrink: 0;
+  }
+  .meet .ep-picker .save.ep-save {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    background: #fff;
+    align-items: center;
+    border: 1px solid #e1e6ef;
+    box-shadow: 0 3px 18px #11224412;
+    gap: 5px;
+    margin: 14px -6px 0;
+    padding: 8px;
+    border-radius: 16px;
+  }
+  .meet .ep-save b {
+    font-size: 0.86rem;
+    font-weight: 700;
+    white-space: nowrap;
+    padding-left: 3px;
+  }
+  .ep-save b span {
+    display: none;
+  }
+  .ep-clear-days span {
+    display: none;
+  }
+  .meet .ep-picker .ep-clear-days {
+    width: 44px;
+    min-height: 44px;
+    padding: 4px;
+    font-size: 0.82rem;
+  }
+  .meet .ep-picker .ep-save button:last-child {
+    grid-column: 3;
+    min-height: 46px;
+    gap: 4px;
+    padding: 8px 4px;
+    font-size: 0.91rem;
+  }
+  .app-shell.has-student-nav .ep-picker .ep-save {
+    bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 370px) {
+  .ep-save button:last-child svg {
+    display: none;
+  }
+  .meet .ep-picker .ep-save button:last-child {
+    font-size: 0.83rem;
+  }
+  .ep-picker .ep-days {
+    gap: 3px;
+  }
+}

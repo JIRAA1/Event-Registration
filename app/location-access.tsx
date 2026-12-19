@@ -139,14 +139,14 @@ export function LocationAccess({ gps, compact = false }: { gps: ReturnType<typeo
   }
 
   return (
-    <div className="my-2.5 rounded-2xl border border-amber-200 bg-amber-50/90 p-3.5 text-xs text-amber-950 shadow-sm">
+    <div className="ep-gps-warning my-2.5 rounded-2xl border border-amber-200 bg-amber-50/90 p-3.5 text-xs text-amber-950 shadow-sm">
       <div className="flex items-start gap-2.5">
         <AlertTriangle size={16} className="text-amber-600 flex-shrink-0 mt-0.5" />
         <div className="flex-1 min-w-0">
-          <p className="font-bold">{gps.permissionDenied ? 'ยังไม่ได้รับอนุญาตพิกัด GPS' : 'ยังไม่สามารถรับสัญญาณ GPS ได้'}</p>
+          <p className="font-bold">{gps.permissionDenied ? 'ยังไม่ได้อนุญาต GPS' : 'ยังไม่พบสัญญาณ GPS'}</p>
           <p className="mt-0.5 text-[11px] text-amber-800 leading-relaxed">
             {gps.permissionDenied
-              ? 'กรุณากดไอคอนแม่กุญแจที่แถบ URL ของเบราว์เซอร์ → เลือก "สิทธิ์/Permissions" → เปิด "ตำแหน่ง/Location"'
+              ? 'แตะไอคอนข้างที่อยู่เว็บ แล้วอนุญาตตำแหน่งในสิทธิ์เว็บไซต์'
               : gps.message}
           </p>
           <div className="mt-2.5 flex flex-wrap gap-2">

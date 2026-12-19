@@ -7,6 +7,7 @@ import { getDeviceSecret } from '@/lib/device-identity';
 import { soundEngine } from '@/lib/sound';
 import { LocationAccess, useLocationAccess } from './location-access';
 import type { Html5Qrcode } from 'html5-qrcode';
+import { MobileSection } from './mobile-section';
 import { MeetShare } from './meet-share';
 import { DayPicker } from './day-picker';
 import { bannerBackground, bannerWarning } from '@/lib/event-banner';
@@ -29,6 +30,7 @@ import {
   AlertTriangle,
   Trash2,
   RotateCcw,
+  RefreshCw,
 } from 'lucide-react';
 import { Analytics, Metrics, ScanCounts } from './visuals';
 
@@ -305,18 +307,28 @@ export default function Meets({
     );
   }
   return (
-    <section className="meet mb-5">
+    <section className="meet ep-meet-list mb-5" data-role={role}>
       <header>
         <div>
           <h2>
-            <Trophy size={20} /> กิจกรรมหลายวันและกีฬา
+            <Trophy size={20} />{' '}
+            <span className="ep-meet-label">
+              <span className="ep-meet-prefix">กิจกรรม</span>หลายวันและกีฬา
+            </span>
+            {admin && (
+              <span className="ep-list-label">
+                {add ? 'เพิ่มกิจกรรม' : 'รายการกิจกรรม (' + events.length + ')'}
+              </span>
+            )}
           </h2>
           <small>เวลาไทย · ข้อมูลอัปเดตทุก 30 วินาที</small>
         </div>
         {admin && (
           <button
+            disabled={busy}
             onClick={() => {
               create(!add);
+              tell('');
               select('');
             }}
           >
@@ -331,7 +343,7 @@ export default function Meets({
       )}
       {notice && (
         <div role="status" className="notice">
-          {notice}
+          <span>{notice}</span>
           <button onClick={() => tell('')}>ปิด</button>
         </div>
       )}
@@ -420,17 +432,15 @@ export default function Meets({
                       aria-hidden
                       style={{ backgroundImage: bannerBackground(e.banner) || 'url(/event-track.svg)' }}
                     />
-                    <span className="flex-1">
+                    <span className="flex-1 min-w-0">
                       {e.title} {!e.published && ' · ฉบับร่าง'}
                       <small>
                         {e.days.length > 0 && date(e.days[0].day)} · {e.days.length} วัน{' '}
                         {assigned && !admin ? ' · เครื่องสแกนประจำงาน' : ''}
-                        {role === 'STUDENT' &&
-                          ' · เลือก ' +
-                            mine.length +
-                            ' วัน · สำเร็จ ' +
-                            mine.filter((d) => d.mine?.state === 'DONE').length +
-                            ' วัน'}
+                        {role === 'STUDENT' && ' · เลือก ' + mine.length + ' วัน'}
+                        {role === 'STUDENT' && mine.some((b) => b.mine?.state === 'DONE') && (
+                          <span> · สำเร็จ {mine.filter((b) => b.mine?.state === 'DONE').length} วัน</span>
+                        )}
                       </small>
                     </span>
                     <ChevronRight size={20} />
@@ -1445,6 +1455,11 @@ function Admin({ event: e, token, run, now }: Props) {
     ['ประวัติ', History],
     ['ตั้งค่า', Settings2],
   ] as const;
+  const panels = sections.filter(([name]) => e.sports || name !== 'นักกีฬา');
+  function openPanel(name: string) {
+    visit(name);
+    go(0);
+  }
   const [data, set] = useState<Summary>(),
     [err, fail] = useState(''),
     [id, select] = useState(''),
@@ -1694,7 +1709,7 @@ function Admin({ event: e, token, run, now }: Props) {
       {logs.some((x) => x.alert) && (
         <p role="alert">มีรายการให้ตรวจสอบ · {logs.find((x) => x.alert)?.alert} · ดูที่ประวัติล่าสุด</p>
       )}
-      <nav>
+      <nav className="ep-manage-actions">
         <button
           onClick={() => {
             if (
@@ -1705,32 +1720,30 @@ function Admin({ event: e, token, run, now }: Props) {
         >
           {e.published ? 'พักการเผยแพร่' : 'เผยแพร่กิจกรรม'}
         </button>
-        <button className="light" onClick={fetchData}>
-          รีเฟรช
+        <button className="light" onClick={fetchData} title="รีเฟรช" aria-label="รีเฟรช">
+          <RefreshCw size={16} aria-hidden />
+          <span>รีเฟรช</span>
         </button>
         <MoveToTrash event={e} data={data} run={run} />
       </nav>
+      <MobileSection
+        label="เมนูกิจกรรมหลายวัน"
+        value={panel}
+        items={panels.map(([name, Icon]) => [name, name, Icon] as const)}
+        onChange={openPanel}
+      />
       <div className="ep-panels" aria-label="จัดการกิจกรรมหลายวัน">
-        {sections
-          .filter(([name]) => e.sports || name !== 'นักกีฬา')
-          .map(([name, Icon]) => (
-            <button
-              key={name}
-              aria-pressed={panel === name}
-              onClick={() => {
-                visit(name);
-                go(0);
-              }}
-            >
-              <Icon size={17} />
-              {name}
-            </button>
-          ))}
+        {panels.map(([name, Icon]) => (
+          <button key={name} aria-pressed={panel === name} onClick={() => openPanel(name)}>
+            <Icon size={17} />
+            {name}
+          </button>
+        ))}
       </div>
       <div hidden={panel !== 'ลงทะเบียน'}>
         <MeetShare key={e.id} event={e} run={act} />
       </div>
-      <label hidden={panel === 'ลงทะเบียน'}>
+      <label className="ep-day-choice" hidden={panel === 'ลงทะเบียน'}>
         วันสำหรับจัดการ
         <select
           value={d.id}
@@ -1866,8 +1879,8 @@ function Admin({ event: e, token, run, now }: Props) {
         )}
       </div>
       <article hidden={!['ภาพรวม', 'ผู้เข้าร่วม', 'นักกีฬา', 'ประวัติ', 'ผู้สแกน', 'Passcode'].includes(panel)}>
-        <h3>
-          <Clock3 size={16} /> {all ? 'รวมทุกวัน' : date(d.day)} · อัปเดตทุก 15 วินาที
+        <h3 className="ep-report-clock">
+          <Clock3 size={16} /> <span>{all ? 'รวมทุกวัน' : date(d.day)} · </span> อัปเดตทุก 15 วินาที
         </h3>
         <label>
           <input

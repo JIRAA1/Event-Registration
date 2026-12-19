@@ -76,3 +76,18 @@
   .sheet { display: grid; grid-template-columns: minmax(290px, 0.85fr) minmax(0, 1.3fr); }
   .cover { min-height: 420px; }
 }
+
+@media(max-width:640px) {
+ .page {background:#f5f6f9;padding:12px;}
+ .sheet {border-radius:20px;box-shadow:none;border-color:#e2e6ec;}
+ .brand img {width:36px;height:36px;border-radius:11px;}
+ .brand strong {font-size:1rem;}
+ .brand span {display:none;}
+ .event {margin-top:20px;}
+ .event h1 {font-size:1.32rem; margin:6px 0;}
+ .cover,.content {padding:20px;}
+ .content > * + * {margin-top:22px;}
+ .content form h2 {font-size:1.08rem;}
+ .content input,.content select {font-size:16px;}
+ .content :global(.ep-admission) {margin-top:0;}
+}

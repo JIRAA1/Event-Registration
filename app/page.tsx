@@ -28,6 +28,7 @@ import { PasswordInput } from './password-input';
 import { BirthDateField } from './birth-date-field';
 import {Analytics} from './visuals';
 import {CameraTools} from './camera-tools';
+import { MobileSection } from './mobile-section';
 import {Trophy, TriangleAlert, Camera, CameraOff, Save, Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Award, Bell, BookOpen, Building2, Calendar, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clipboard, Clock3, Download, ExternalLink, Eye, FileSpreadsheet, FileUp, Filter, Gauge, GraduationCap, Layers, LayoutDashboard, Loader2, Lock, LogOut, MapPin, Menu, Phone, Plus, QrCode, RefreshCw, ScanLine, Search, Settings2, ShieldCheck, Sparkles, Ticket, Trash2, Unlock, UserCheck, Users, UserX, X, Zap } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { NetworkStatus, ScanHistory, Survey, Monitor as EventMonitor, localScanFailure } from './operations';
@@ -778,7 +779,7 @@ function EventPass() {
           </>
         ) : (
           <button
-            className="rounded-full bg-gradient-to-r from-[#7c0a02] to-[#a31508] px-5 py-2 text-xs font-bold text-white shadow-md shadow-rose-900/20 transition hover:shadow-lg hover:shadow-rose-900/30"
+            className="ep-login-shortcut rounded-full bg-gradient-to-r from-[#7c0a02] to-[#a31508] px-5 py-2 text-xs font-bold text-white shadow-md shadow-rose-900/20 transition hover:shadow-lg hover:shadow-rose-900/30"
             onClick={() => document.getElementById('login-card')?.scrollIntoView({ behavior: 'smooth' })}
           >
             เข้าสู่ระบบ
@@ -849,6 +850,12 @@ function EventPass() {
         <button key={key} aria-current={view===key||key==='qr'&&view==='event'?'page':undefined} onClick={()=>{setView(key);setMobileNav(false);window.scrollTo(0,0)}}><Icon size={21}/><span>{label}</span></button>)}
     </nav>}
     <div key={view} className="page-transition mx-auto mt-6 max-w-[1440px]">
+      {user?.role === 'STUDENT' && view === 'home' && (
+        <header className="ep-student-heading">
+          <h1>กิจกรรมของฉัน</h1>
+          <p>{user.full_name} · ชั้นปีที่ {user.study_year}</p>
+        </header>
+      )}
       {user && sessionToken && isSupabaseConfigured && !scannerOn && ['home','scanner','activities','qr','codes'].includes(view) && <Meets shortcut={view} key={user.id} role={user.role} token={sessionToken} stop={() => void stopScanner()} />}
       {view === 'scanner' && user && user.role !== 'STUDENT' && isSupabaseConfigured && <LocationAccess gps={gps} />}
       {secureScan.confirmation}
@@ -1037,6 +1044,7 @@ function Landing({ enterAs, saving, loginError }: { enterAs: () => void; saving:
       </form>
       <div className="mt-6 border-t border-slate-100 pt-2"><LoginHelp loginFailed={loginError.includes('รหัสผ่านไม่ถูกต้อง')} /></div>
       <p className="mt-6 text-center text-sm leading-6 text-slate-500">สำหรับนักศึกษา สตาฟ และผู้ดูแลระบบ</p>
+      <a className="ep-login-guide" href="/guide" target="_blank" rel="noopener noreferrer"><BookOpen size={17} />คู่มือการใช้งาน</a>
     </section>
   </div>;
 }
@@ -1170,11 +1178,11 @@ function StudentHome({ user, events, regs, select, store, session, refresh }: { 
       <div className="ep-preview" style={{backgroundImage:bannerBackground(event.banner_url)||'url(/event-track.svg)'}}/>
       <div className="flex flex-wrap items-center gap-2"><StatusPill status={registration.status} forfeited={registration.passcode_forfeited} closed={registration.checkout_closed} />{canScan && <span className="text-sm font-medium text-emerald-700">เปิดรอบสแกน</span>}</div>
       <h3 className="mt-3 text-lg font-bold text-slate-900">{event.title}</h3>
-      <Timeline reg={registration} year={user.study_year}/>
+      <div className="ep-card-progress"><Timeline reg={registration} year={user.study_year}/></div>
       {!done ? <LiveAdmissionCount eventId={event.id} /> : session && <Survey token={session} eventId={event.id} />}
       <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600"><span className="inline-flex items-center gap-2"><MapPin size={16} />{event.location}</span><span className="inline-flex items-center gap-2"><Clock3 size={16} />{event.activity_hours} ชั่วโมงกิจกรรม</span></div>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 pt-4">
-        <p className="text-sm text-slate-600">{registration.passcode_forfeited ? 'ปิดรอบแล้ว และคืน Passcode จากรายการนี้แล้ว' : registration.checkout_closed && registration.status === 'ATTENDING' ? 'ไม่สแกนออกภายในรอบที่กำหนด' : done ? 'บันทึกผลการเข้าร่วมแล้ว' : attending ? 'ก่อนกลับ อย่าลืมให้เจ้าหน้าที่สแกนออก' : canScan ? 'แสดง QR ให้เจ้าหน้าที่เมื่อถึงหน้างาน' : 'รอเปิดรอบสแกนจากผู้จัดกิจกรรม'}</p>
+      <div className="ep-card-action mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 pt-4">
+        <p className={cx('text-sm text-slate-600',canScan && !attending && 'ep-scan-hint')}>{registration.passcode_forfeited ? 'ปิดรอบแล้ว และคืน Passcode จากรายการนี้แล้ว' : registration.checkout_closed && registration.status === 'ATTENDING' ? 'ไม่สแกนออกภายในรอบที่กำหนด' : done ? 'บันทึกผลการเข้าร่วมแล้ว' : attending ? 'ก่อนกลับ อย่าลืมให้เจ้าหน้าที่สแกนออก' : canScan ? 'แสดง QR ให้เจ้าหน้าที่เมื่อถึงหน้างาน' : 'รอเปิดรอบสแกนจากผู้จัดกิจกรรม'}</p>
         <button type="button" className={cx(done || !canScan ? 'action-secondary' : 'action-primary', 'w-full sm:w-auto')} onClick={() => select(event.id)} aria-label={action + ' · ' + event.title}>{done ? <CheckCircle2 size={20} /> : <QrCode size={20} />}{action}</button>
       </div>
     </article>;
@@ -1578,7 +1586,7 @@ function ScannerView({ swap, token, user, event, events, activeEvent, setActiveE
           </div>
 
           {/* Mode Switcher */}
-          <div><span className="text-xs font-bold text-slate-600">โหมดสแกนของเครื่องนี้</span>
+          <div role="group" aria-label="โหมดสแกนของเครื่องนี้"><span className="text-xs font-bold text-slate-600">โหมดสแกนของเครื่องนี้</span>
             <div className="grid grid-cols-2 rounded-2xl bg-slate-100 p-1 shadow-inner">
               <button
                 type="button"
@@ -1613,12 +1621,12 @@ function ScannerView({ swap, token, user, event, events, activeEvent, setActiveE
             </div></div>
         </div>
 
-        <div className="mb-4 grid gap-2 sm:grid-cols-2">
+        <div className="ep-scan-actions mb-4 grid gap-2 sm:grid-cols-2">
           <button type="button" onClick={() => scannerOn ? stopScanner() : startScanner()} className={scannerOn ? 'action-secondary' : 'action-primary'}>
             {scannerOn ? <CameraOff size={20} /> : <Camera size={20} />}
-            {scannerOn ? 'ปิดกล้องสแกน' : 'เปิดกล้องสแกน QR'}
+            {scannerOn ? 'ปิดกล้องสแกน' : <>เปิดกล้องสแกน<span className="ep-scan-suffix"> QR</span></>}
           </button>
-          <button type="button" onClick={openWalkin} className="action-secondary"><UserCheck size={18} />เพิ่มรายชื่อหน้างาน</button>
+          <button type="button" onClick={openWalkin} className="action-secondary"><UserCheck size={18} /><span>เพิ่มรายชื่อ<span className="ep-scan-suffix">หน้างาน</span></span></button>
         </div>
         {/* Camera Viewport */}
         <div className="relative flex min-h-[240px] sm:min-h-[320px] items-center justify-center overflow-hidden rounded-[24px] bg-slate-950">
@@ -1628,7 +1636,7 @@ function ScannerView({ swap, token, user, event, events, activeEvent, setActiveE
             {scannerOn ? 'กล้องเปิดอยู่' : 'กล้องปิดอยู่'}
           </div>
           <div id="aru-reader" className="relative z-[1] w-full max-w-[520px] overflow-hidden rounded-xl [&_video]:rounded-xl [&_video]:object-cover [&_img]:hidden" />
-          {!scannerOn && <div className="absolute inset-0 z-[2] flex flex-col items-center justify-center px-6 text-center">
+          {!scannerOn && <div className="ep-idle-camera absolute inset-0 z-[2] flex flex-col items-center justify-center px-6 text-center">
             <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-[26px] border border-white/15 bg-white/10 text-amber-300">
               <ScanLine size={32} />
             </div>
@@ -1794,7 +1802,17 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
   const removePasscodes = useCallback((values: string[]) => deleteBatch('codes', values), [deleteBatch]);
   const [managementPanel, setManagementPanel] = useState<'registration' | 'passcodes' | 'settings' | null>(null);
   useEffect(() => setManagementPanel(null), [selectedEventId]);
-  const [adminTab, setAdminTab] = useState<'multi'|'dashboard' | 'events' | 'report' | 'users' | 'catalog' | 'all'>('dashboard');
+  const adminSections = [
+        ['dashboard', 'ภาพรวม', Activity],
+        ['events', 'กิจกรรมทั่วไป', BookOpen],
+        ['multi','หลายวันและกีฬา',Trophy],
+        ['report', 'รายงานผู้เข้าร่วม', FileSpreadsheet],
+        ['users', 'บัญชีผู้ใช้', Users],
+        ['catalog', 'คณะและสาขา', Building2],
+        ['all', 'แสดงทั้งหมด', Layers],
+      ] as const;
+  const [adminTab, setAdminTab] = useState<(typeof adminSections)[number][0]>('dashboard');
+  const [quickActions, showActions] = useState(false);
   const [redirectDraft, setRedirectDraft] = useState(selectedEvent.redirect_url_year1);
   const [bannerDraft, setBannerDraft] = useState(selectedEvent.banner_url || '');
   const [dashboardRows, setDashboardRows] = useState<EventDashboardRow[]>([]);
@@ -1954,11 +1972,19 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
       </form>
     </Modal>}
     {/* Header Section */}
-    <div className="flex flex-wrap items-end justify-between gap-3 px-2">
+    <div className="ep-admin-bar flex flex-wrap items-end justify-between gap-3 px-2">
+      <div className="ep-admin-switch">
+        <MobileSection label="เมนูผู้ดูแลระบบ" items={adminSections} value={adminTab}
+          onChange={tab => {setAdminTab(tab); showActions(false);}} />
+        {adminTab === 'multi' ? <a href="/guide#admin" rel="noopener noreferrer" target="_blank"><BookOpen size={18}/> คู่มือ</a> :
+          <button type="button" aria-expanded={quickActions} aria-controls="admin-shortcuts" onClick={()=>showActions(!quickActions)}>
+            {quickActions ? <X size={18}/> : <Plus size={18}/>}{quickActions ? 'ปิด' : 'เพิ่มเติม'}
+          </button>}
+      </div>
       <div>
         <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">{adminTab==='multi'?'จัดการกิจกรรมหลายวัน':'พื้นที่ผู้ดูแลระบบ'}</h1>
       </div>
-      <div className="flex min-w-0 flex-wrap gap-2">
+      <div id="admin-shortcuts" data-expanded={quickActions} className="flex min-w-0 flex-wrap gap-2">
         <a href="/guide#admin" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-amber-50 px-4 py-2 text-sm font-bold text-amber-950 ring-1 ring-inset ring-amber-200 hover:bg-amber-100"><BookOpen size={16} /> คู่มือการใช้งาน</a>
         {adminTab !== 'multi' && <>
         <button onClick={openStaff} className="flex items-center gap-2 rounded-full border border-slate-200 bg-white min-h-11 px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:border-[#7c0a02] hover:text-[#7c0a02]">
@@ -1974,16 +2000,8 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
     </div>
 
     <nav aria-label="เมนูผู้ดูแลระบบ" className="grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm sm:grid-cols-3 xl:grid-cols-6">
-      {([
-        ['dashboard', 'ภาพรวม', Activity],
-        ['events', 'กิจกรรมทั่วไป', BookOpen],
-        ['multi','หลายวันและกีฬา',Trophy],
-        ['report', 'รายงานผู้เข้าร่วม', FileSpreadsheet],
-        ['users', 'บัญชีผู้ใช้', Users],
-        ['catalog', 'คณะและสาขา', Building2],
-        ['all', 'แสดงทั้งหมด', Layers],
-      ] as const).map(([tab, label, Icon]) => (
-        <button key={tab} type="button" aria-pressed={adminTab === tab} onClick={() => setAdminTab(tab)}
+      {adminSections.map(([tab, label, Icon]) => (
+        <button key={tab} type="button" aria-pressed={adminTab === tab} onClick={() => {setAdminTab(tab); showActions(false);}}
           className={cx('flex min-h-11 items-center justify-center gap-2 rounded-xl px-2 text-sm font-bold transition',
             adminTab === tab ? 'bg-[#7c0a02] text-white' : 'text-slate-600 hover:bg-rose-50 hover:text-[#7c0a02]')}>
           <Icon size={16} />{label}
@@ -1993,7 +2011,7 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
     {adminTab==='multi'&&<Meets role="ADMIN" token={sessionToken} stop={()=>{}}/>}
     {adminTab !== 'multi' && adminTab !== 'users' && adminTab !== 'catalog' && (
       <label className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm font-bold text-slate-700 sm:flex-row sm:items-center sm:gap-5">
-        กิจกรรมที่เลือก
+        <span>กิจกรรมที่เลือก</span>
         <select value={selectedEventId} onChange={e => setSelectedEvent(e.target.value)} disabled={!store.events.length}
           className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 font-semibold">
           {!store.events.length && <option value="">ยังไม่มีกิจกรรม</option>}
@@ -2002,7 +2020,7 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
       </label>
     )}
     {(adminTab === 'dashboard' || adminTab === 'all') && (
-      <div className="grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
+      <div className="ep-admin-stats grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
         <AdminMetric label="กิจกรรมทั้งหมด" value={store.events.length} note="รายการในระบบ" icon={<Activity size={18} />} tone="rose" />
         <AdminMetric label="นักศึกษาทั้งระบบ" value={store.users.filter(u => u.role === 'STUDENT').length} note="บัญชีนักศึกษา" icon={<Users size={18} />} tone="gold" />
         <AdminMetric label="ลงทะเบียนกิจกรรมนี้" value={regs.length} note={selectedEvent.title} icon={<QrCode size={18} />} tone="blue" />
@@ -2010,7 +2028,7 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
       </div>
     )}
     {store.events.length > 0 && ['dashboard', 'events', 'all'].includes(adminTab) &&
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="ep-admin-links grid gap-3 lg:grid-cols-3">
         {([
           { id: 'registration', title: 'รับสมัครและอนุมัติรายชื่อ', detail: 'เปิดรับสมัคร ตรวจรายชื่อ และส่งออก CSV', icon: UserCheck },
           { id: 'passcodes', title: 'จัดการ Passcode', detail: 'ค้นหา ตรวจสถานะ เพิ่มและลบรหัส', icon: Ticket },

@@ -168,7 +168,7 @@ function RegistrationForm({ id }: { id: string }) {
         <>
           <section
             className={styles.hero}
-            style={{ backgroundImage: 'linear-gradient(110deg,#440914e8,#59091f66 55%,#23061109),' + banner }}
+            style={{ backgroundImage: 'linear-gradient(110deg,#440914ed,#59091fb3 55%,#2306111a),' + banner }}
           >
             <strong>
               {!info.published
