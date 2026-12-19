@@ -88,14 +88,18 @@ export type Meet = {
 };
 type Params = Record<string, unknown>;
 type ScannerAccount = { id: string; student_id: string; full_name: string; role: string; faculty: string };
+const clubScanner = (role?: string) => role === 'STUDENT' || role === 'CLUB';
 const scannerRole = (account?: ScannerAccount) =>
   account?.role === 'STUDENT'
     ? 'สโมสรนักศึกษา'
-    : account?.role === 'STAFF'
-      ? 'สตาฟส่วนกลาง'
-      : 'ไม่พบประเภทบัญชี';
+    : account?.role === 'CLUB'
+      ? 'สตาฟสโมสร'
+      : account?.role === 'STAFF'
+        ? 'สตาฟส่วนกลาง'
+        : 'ไม่พบประเภทบัญชี';
 type ScannerTools = {
   accounts: ScannerAccount[];
+  faculties: { id: string; name: string }[];
   assign: (ids: string[], settings: Params, progress: (done: number) => void) => Promise<Map<string, string>>;
 };
 type RemovedMeet = { id: string; title: string; deleted: string };
@@ -178,8 +182,10 @@ export default function Meets({
   stop,
   shortcut,
   accounts = [],
+  faculties = [],
 }: {
   accounts?: ScannerAccount[];
+  faculties?: ScannerTools['faculties'];
   shortcut?: string;
   token: string;
   role: string;
@@ -187,6 +193,7 @@ export default function Meets({
 }) {
   const [ticket, showTicket] = useState('');
   const [trash, setTrash] = useState<RemovedMeet[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [events, setEvents] = useState<Meet[]>([]),
     [now, setTime] = useState(Date.now),
     [id, select] = useState(''),
@@ -209,6 +216,7 @@ export default function Meets({
         }
         initial.current = false;
         setEvents(r.events);
+        setLoaded(true);
         setTrash(r.trash ?? []);
         setTime(ms(r.time));
         fail('');
@@ -298,6 +306,21 @@ export default function Meets({
       wait(false);
     }
   };
+  if (role === 'CLUB' && !error && !events.some((e) => e.days.some((d) => d.scanner))) {
+    return (
+      <section className="meet ep-meet-list mb-5" data-role={role}>
+        <h2>
+          <ScanLine size={20} /> งานสแกนของสโมสร
+        </h2>
+        <p role="status">
+          {loaded
+            ? 'ยังไม่มีงานสแกนที่ได้รับมอบหมาย กรุณาแจ้งชื่อบัญชีให้แอดมินเพิ่มในวันที่ปฏิบัติงาน'
+            : 'กำลังตรวจสอบงานที่ได้รับมอบหมาย…'}
+        </p>
+        {loaded && <button onClick={reload}>ตรวจสอบอีกครั้ง</button>}
+      </section>
+    );
+  }
   if (
     (!events.length && !admin && !error) ||
     (role === 'STAFF' && !error && !events.some((e) => e.days.some((d) => d.scanner)))
@@ -443,7 +466,7 @@ export default function Meets({
             .map((e) => {
               const assigned = e.days.some((d) => d.scanner),
                 today = e.days.find((d) => d.day === local(now).slice(0, 10));
-              if (role === 'STAFF' && !assigned) return null;
+              if ((role === 'STAFF' || role === 'CLUB') && !assigned) return null;
               const mine = e.days.filter((d) => d.mine && d.mine.state !== 'CANCEL');
               return (
                 <div key={e.id} className="meet-item">
@@ -467,8 +490,8 @@ export default function Meets({
                       <small>
                         {e.days.length > 0 && date(e.days[0].day)} · {e.days.length} วัน{' '}
                         {assigned && !admin && (
-                          <span className="ep-scanner-role" data-club={role === 'STUDENT'}>
-                            {role === 'STUDENT' ? 'ผู้สแกนสโมสร' : 'สตาฟส่วนกลาง'}
+                          <span className="ep-scanner-role" data-club={clubScanner(role)}>
+                            {clubScanner(role) ? 'ผู้สแกนสโมสร' : 'สตาฟส่วนกลาง'}
                           </span>
                         )}
                         {role === 'STUDENT' && ' · เลือก ' + mine.length + ' วัน'}
@@ -534,6 +557,7 @@ export default function Meets({
                   {event?.id === e.id && (
                     <Workspace
                       accounts={accounts}
+                      faculties={faculties}
                       assign={assign}
                       token={token}
                       event={event}
@@ -579,7 +603,7 @@ function Workspace(props: Props & ScannerTools) {
           </button>
         )}
       </nav>
-      {tab === 'join' && <Booking {...props} />}
+      {role === 'STUDENT' && tab === 'join' && <Booking {...props} />}
       {tab === 'scan' &&
         (day ? (
           <>
@@ -869,7 +893,7 @@ function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
   return (
     <article>
       <h3>
-        {role === 'STUDENT' ? 'สโมสรนักศึกษา · สแกนเท่านั้น' : 'สตาฟส่วนกลาง'} · {d.venue}
+        {clubScanner(role) ? 'สโมสรนักศึกษา · สแกนเท่านั้น' : 'สตาฟส่วนกลาง'} · {d.venue}
       </h3>
       <p>
         {time(d.starts)} – {time(d.ends)}
@@ -1379,6 +1403,7 @@ function Assign({
   d,
   sports,
   directory,
+  faculties,
   scanners,
   assign,
   refresh,
@@ -1386,6 +1411,7 @@ function Assign({
   d: Day;
   sports: boolean;
   directory: Map<string, ScannerAccount>;
+  faculties: ScannerTools['faculties'];
   scanners: Summary['scanners'];
   assign: ScannerTools['assign'];
   refresh: () => Promise<void>;
@@ -1401,7 +1427,7 @@ function Assign({
   const current = new Set(scanners.filter((x) => x.did === d.id && x.enabled).map((x) => x.actor));
   const preview = ids.map((sid) => {
     const account = directory.get(sid);
-    const club = account?.role === 'STUDENT';
+    const club = clubScanner(account?.role);
     const problem = !account
       ? 'ไม่พบบัญชี'
       : !club && account.role !== 'STAFF'
@@ -1526,15 +1552,21 @@ function Assign({
         </label>
         <label>
           คณะที่อนุญาต
-          <input
+          <select
             name="faculty"
-            placeholder="สโมสรใช้คณะของตนเอง"
             value={faculty}
             onChange={(ev) => {
               setFaculty(ev.target.value);
               setCross(false);
             }}
-          />
+          >
+            <option value="">สโมสรตามคณะบัญชี · ส่วนกลางทุกคณะ</option>
+            {faculties.map((f) => (
+              <option key={f.id} value={f.name}>
+                {f.name}
+              </option>
+            ))}
+          </select>
         </label>
         {hasClub && !faculty.trim() && (
           <label>
@@ -1633,7 +1665,7 @@ function MoveToTrash({ event, data, run }: { event: Meet; data: Summary; run: Ru
   );
 }
 
-function Admin({ event: e, token, run, now, accounts, assign }: Props & ScannerTools) {
+function Admin({ event: e, token, run, now, accounts, faculties, assign }: Props & ScannerTools) {
   const directory = useMemo(() => new Map(accounts.map((a) => [a.student_id, a])), [accounts]);
   const [panel, visit] = useState('ภาพรวม');
   const sections = [
@@ -2050,6 +2082,7 @@ function Admin({ event: e, token, run, now, accounts, assign }: Props & ScannerT
             d={d}
             sports={e.sports}
             directory={directory}
+            faculties={faculties}
             scanners={data.scanners}
             assign={assign}
             refresh={fetchData}
@@ -2271,7 +2304,7 @@ function Admin({ event: e, token, run, now, accounts, assign }: Props & ScannerT
         <summary>ผู้สแกน · {scanners.length} รายการ</summary>
         {scanners.map((x) => (
           <article key={x.actor + x.did}>
-            <span className="ep-scanner-role" data-club={directory.get(x.sid)?.role === 'STUDENT'}>
+            <span className="ep-scanner-role" data-club={clubScanner(directory.get(x.sid)?.role)}>
               {scannerRole(directory.get(x.sid))}
             </span>
             <b>
