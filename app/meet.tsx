@@ -336,7 +336,7 @@ export default function Meets({
         .map((day) => ({ e, day })),
     );
     return (
-      <section className="meet mb-5">
+      <section className={shortcut === 'qr' && !list.length && !error ? 'meet ep-empty-qr' : 'meet mb-5'}>
         <h2>
           <Trophy size={20} /> หลายวันและกีฬา
         </h2>

@@ -48,6 +48,11 @@ body:has(.ep-decision[open]) .ep-wait-layer { visibility:hidden }
 @keyframes ep-travel { from {transform:translateX(-110%)} to {transform:translateX(245%)} }
 @keyframes ep-sweep { from {top:12%} to {top:86%} }
 
+/* Keep available tickets above an empty sports schedule on short phones. */
+@media (max-width: 767px) {
+  .page-transition:has(> .ep-empty-qr) { display:flex; flex-direction:column; gap:16px }
+  .page-transition > .ep-empty-qr { order:1 }
+}
 /* The symbol and its margin never move. */
 .ep-ticket-frame.qr-frame {
   --edge:#85142a; --glow:#841a2526;

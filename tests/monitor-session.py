@@ -57,7 +57,13 @@ def test_monitor(browser):
         if method == 'admin_delete_event':
             errors.append('delete_event called after cancel')
         if method == 'meet_api':
-            data = dict(events=[], time='2026-12-01')
+            student = workspace.get('user', {}).get('role') == 'STUDENT'
+            sports = [dict(id=SECOND, title='Sports', days=[])] if student else []
+            data = dict(events=sports, time='2026-12-01')
+        if method == 'issue_location_qr':
+            data = dict(success=True, token='demo-ticket', ttl_ms=25000, mode='CHECKIN')
+        if method == 'student_open_events':
+            data = []
         route.fulfill(json=data, headers=headers)
 
     def restore(role, ids, status=200, retry=False, expired=False):
@@ -86,6 +92,8 @@ def test_monitor(browser):
                        scan_mode='CHECKIN', status='ACTIVE') for i in ids]
         workspace.update(success=not expired, user=account, users=[account], events=events,
                          registrations=[], passcodes=[])
+        if role == 'STUDENT':
+            workspace['registrations'] = [dict(event_id=FIRST, user_id='test', status='REGISTERED')]
         waiting.pop(0).fulfill(json=workspace, status=status, headers=headers)
         if status == 200 and not expired:
             for _ in range(80):
@@ -135,6 +143,17 @@ def test_monitor(browser):
     page.get_by_role('button', name='ลองอีกครั้ง', exact=True).wait_for()
     restore('ADMIN', [SECOND], retry=True)
     assert monitor == [SECOND], monitor
+    page.set_viewport_size(dict(width=320, height=568))
+    page.emulate_media(reduced_motion='reduce')
+    restore('STUDENT', [FIRST])
+    nav = page.locator('.student-mobile-nav')
+    nav.get_by_text('QR', exact=True).click()
+    page.locator('.ep-empty-qr').wait_for()
+    page.locator('.ep-ticket-frame canvas').wait_for()
+    ticket = page.locator('.ep-ticket-frame').bounding_box()
+    assert ticket['y'] + ticket['height'] < nav.bounding_box()['y'], ticket
+    assert page.locator('.ep-ticket-frame i').first.evaluate("e => getComputedStyle(e).animationName") == 'none'
+    print('PASS small phone QR clearance and reduced motion')
     restore('ADMIN', [], expired=True)
     page.locator('#login-id').wait_for()
     assert not monitor and not heartbeat
