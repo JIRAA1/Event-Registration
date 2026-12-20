@@ -66,6 +66,8 @@ export function useSecureScan(context: string) {
         response = await send({p_confirm:true, p_reason:reason});
       }
       return response;
+    } catch {
+      return {data:null,error:{message:'ยังไม่ได้รับการยืนยันจากเซิร์ฟเวอร์'}};
     } finally {
       busy.current = false;
       setChecking(false);

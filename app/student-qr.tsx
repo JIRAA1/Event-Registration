@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { EventClock } from './field-tools';
 import { LoadingMark, TicketFrame } from './feedback';
 import { QRCodeCanvas } from 'qrcode.react';
 import { getDeviceSecret } from '@/lib/device-identity';
@@ -199,6 +200,7 @@ export function StudentQr({ session, eventId }: { session: string; eventId: stri
           )}
         </div>
       )}
+      <EventClock key={eventId} token={session} id={eventId}/>
       <LocationAccess gps={gps} compact={Boolean(ticket)} showCardReminder={Boolean(ticket && remaining > 0)} />
     </div>
   );

@@ -2,6 +2,9 @@
 Requires Python Playwright and Chrome. All RPCs are intercepted and use synthetic records.
 """
 import subprocess
+import time
+from urllib.request import urlopen
+from urllib.error import URLError
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -12,7 +15,7 @@ SECOND = '2dd59fb5-fdcb-4208-8a41-199ac1fbea22'
 
 def test_monitor(browser):
     page = browser.new_page(service_workers='block')
-    page.set_default_timeout(8000)
+    page.set_default_timeout(12000)
     errors, waiting, monitor, heartbeat = [], [], [], []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('dialog', lambda dialog: (errors.append(dialog.type), dialog.dismiss()))
@@ -36,6 +39,14 @@ def test_monitor(browser):
                 return route.fulfill(json=workspace, headers=headers)
             waiting.append(route)
             return
+        if method == 'field_board':
+            data = dict(at='2026-12-01T10:00:00Z', total=123, own=7, entered=100, remaining=77,
+                        complete=23, recoverable=60, missing=2, mismatch=0, duplicates=0,
+                        stations=[dict(name='station-private', point=1, total=123, rate=5)],
+                        latest=[dict(name='student-private', kind='ok', reason='OK', at='2026-12-01T10:00:00Z')]*5,
+                        series=list(range(86, 101)))
+        if method == 'field_window':
+            data = dict(at='2026-12-01T10:00:00Z', starts='2026-12-01T08:00:00Z', ends='2026-12-01T13:00:00Z')
         if method == 'ops_monitor':
             monitor.append(req.post_data_json['p_event'])
             data = dict(at='2026-12-01', attendance=dict(total=0, entered=0, active=0, done=0, absent=0, missed=0),
@@ -109,6 +120,13 @@ def test_monitor(browser):
     restore('ADMIN', [FIRST, SECOND])
     page.get_by_text('รายงานสรุป / PDF', exact=True).first.wait_for()
     assert monitor == [FIRST] and heartbeat == [None], (monitor, heartbeat)
+    page.get_by_role('button', name='เปิดจอแสดงผล', exact=True).click()
+    wall = page.locator('.field-wall[open]')
+    wall.wait_for()
+    assert 'จุด 1' in wall.inner_text() and 'private' not in wall.inner_text()
+    assert wall.locator('circle').count() >= 15
+    page.keyboard.press('Escape')
+    wall.wait_for(state='hidden')
     page.locator('select').filter(has=page.locator(f'option[value="{SECOND}"]')).first.select_option(SECOND)
     page.wait_for_timeout(500)
     assert monitor == [FIRST, SECOND], monitor
@@ -130,6 +148,10 @@ def test_monitor(browser):
     assert not monitor and heartbeat == [None], heartbeat
     restore('STAFF', [FIRST])
     assert not monitor and heartbeat == [FIRST], heartbeat
+    page.get_by_role('button', name='เต็มจอ', exact=True).click()
+    page.locator('.field-station[data-focus=true] .field-row').last.wait_for()
+    assert page.locator('.field-row').count() == 5
+    page.get_by_role('button', name='ย่อจอ', exact=True).click()
     page.get_by_text('ทดสอบด้วยข้อมูล QR', exact=True).click()
     entry = page.get_by_placeholder('วางข้อมูล QR จากบัตรกิจกรรม')
     for i, kind in enumerate(['success', 'checkout', 'duplicate', 'error']):
@@ -154,6 +176,20 @@ def test_monitor(browser):
     assert ticket['y'] + ticket['height'] < nav.bounding_box()['y'], ticket
     assert page.locator('.ep-ticket-frame i').first.evaluate("e => getComputedStyle(e).animationName") == 'none'
     print('PASS small phone QR clearance and reduced motion')
+    page.get_by_role('button', name='ใช้โหมดมืด').click()
+    page.locator('html.field-dark').wait_for(state='attached')
+    page.get_by_role('button', name='เปิดเมนู', exact=True).click()
+    page.locator('.field-sheet[open]').wait_for()
+    page.keyboard.press('Escape')
+    page.get_by_role('button', name='ขยาย QR เต็มหน้าจอ').click()
+    page.locator('.qr-presentation-expanded').wait_for()
+    workspace['registrations'][0].update(status='ATTENDING', checkin_at='2026-12-01T10:02:03Z')
+    page.evaluate("window.dispatchEvent(new Event('pageshow'))")
+    receipt = page.locator('.field-visit[open]')
+    receipt.wait_for()
+    assert 'เช็กอินสำเร็จ' in receipt.inner_text()
+    page.keyboard.press('Escape')
+    print('PASS station, anonymous live board, theme, mobile menu, expanded ticket and receipt')
     restore('ADMIN', [], expired=True)
     page.locator('#login-id').wait_for()
     assert not monitor and not heartbeat
@@ -174,6 +210,17 @@ if __name__ == '__main__':
                                '-H', '127.0.0.1', '-p', '31853'], cwd=Path(__file__).resolve().parents[1],
                               stdout=subprocess.DEVNULL)
     try:
+        for _ in range(50):
+            if server.poll() is not None:
+                raise RuntimeError('Test server stopped before startup')
+            try:
+                with urlopen(ORIGIN, timeout=2) as response:
+                    if response.status == 200:
+                        break
+            except (URLError, TimeoutError):
+                time.sleep(0.2)
+        else:
+            raise RuntimeError('Test server did not become ready')
         with sync_playwright() as pw:
             test_monitor(pw.chromium.launch(channel='chrome'))
     finally:

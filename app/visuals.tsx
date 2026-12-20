@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   ArrowDownLeft,
@@ -31,6 +31,32 @@ const icons = [
   Ticket,
   Ticket,
 ];
+function Counter({ value }: { value: number }) {
+  const [count, set] = useState(value);
+  const previous = useRef(value);
+  useEffect(() => {
+    const from = previous.current;
+    previous.current = value;
+    if (from === value || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      set(value);
+      return;
+    }
+    const start = performance.now();
+    let frame = 0;
+    function step(now: number) {
+      const t = Math.min(1, Math.max(0, (now - start) / 420));
+      set(Math.round(from + (value - from) * (1 - (1 - t) ** 3)));
+      if (t < 1) frame = requestAnimationFrame(step);
+    }
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  return (
+    <span className="field-number" aria-label={String(value)}>
+      {count.toLocaleString('th-TH')}
+    </span>
+  );
+}
 export function Metrics({ items }: { items: (readonly [string, string | number, LucideIcon?])[] }) {
   return (
     <div className="ep-metrics">
@@ -39,7 +65,7 @@ export function Metrics({ items }: { items: (readonly [string, string | number, 
         return (
           <div key={label}>
             <Icon size={19} />
-            <strong>{typeof n === 'number' ? n.toLocaleString('th-TH') : n}</strong>
+            <strong>{typeof n === 'number' ? <Counter value={n} /> : n}</strong>
             <span>{label}</span>
           </div>
         );
@@ -106,7 +132,11 @@ export function Analytics({
         <small>
           Passcode คงเหลือ {Math.max(0, codes - issued).toLocaleString()} / {codes.toLocaleString()}
         </small>
-        <progress value={Math.max(0, codes - issued)} max={Math.max(1, codes)} aria-label="Passcode คงเหลือ" />
+        <progress
+          value={Math.max(0, codes - issued)}
+          max={Math.max(1, codes)}
+          aria-label="Passcode คงเหลือ"
+        />
       </div>
       <div>
         <h3>

@@ -9,7 +9,7 @@ type Options = {
   accept: string;
   danger?: boolean;
 };
-type Field = { label: string; placeholder?: string; min?: number; max?: number };
+type Field = { label: string; placeholder?: string; min?: number; max?: number; strictMin?: boolean };
 type Request = Options & {
   message: string;
   field?: Field;
@@ -76,7 +76,7 @@ function Decision({ item, finish }: { item: Request; finish: (value: string | nu
   const { field, notice, danger, title, message, accept } = item;
   const Icon = danger ? TriangleAlert : notice ? Info : field ? PenLine : ShieldCheck;
   const min = field?.min ?? 1;
-  const valid = !field || value.trim().length >= min;
+  const valid = !field || (field.strictMin ? value.replace(/\s/g, '') : value.trim()).length >= min;
   useEffect(() => {
     const node = dialog.current!;
     node.showModal();
@@ -137,7 +137,11 @@ function Decision({ item, finish }: { item: Request; finish: (value: string | nu
                 onChange={(e) => setValue(e.target.value)}
               />
               <small id="decision-help">
-                <span>{min > 1 ? 'อย่างน้อย ' + min + ' ตัวอักษร' : ''}</span>
+                <span>
+                  {min > 1
+                    ? 'อย่างน้อย ' + min + ' ตัวอักษร' + (field.strictMin ? ' ไม่รวมช่องว่าง' : '')
+                    : ''}
+                </span>
                 {field.max && (
                   <span>
                     {value.length} / {field.max}
@@ -220,7 +224,9 @@ function useFieldHints(path: string) {
         const box = field.getBoundingClientRect();
         const left = Math.max(8, Math.min(innerWidth - hint.offsetWidth - 8, box.left));
         const top =
-          box.bottom + 8 + hint.offsetHeight <= innerHeight ? box.bottom + 8 : box.top - hint.offsetHeight - 8;
+          box.bottom + 8 + hint.offsetHeight <= innerHeight
+            ? box.bottom + 8
+            : box.top - hint.offsetHeight - 8;
         hint.style.left = left + 'px';
         hint.style.top = Math.max(4, top) + 'px';
       };

@@ -159,3 +159,38 @@
     bottom: max(6px, env(safe-area-inset-bottom));
   }
 }
+
+.wrap > header {
+  flex-wrap: wrap;
+}
+.wrap > header :global(.field-tools) {
+  margin-left: auto;
+}
+.wrap > header :global(.field-tools) button {
+  padding: 0;
+  min-width: 38px;
+  min-height: 38px;
+  background: var(--field-alt);
+  color: var(--field-ink);
+}
+:global(html.field-dark) .wrap {
+  color: var(--field-ink);
+}
+:global(html.field-dark) .wrap > header a {
+  color: var(--field-accent);
+}
+:global(html.field-dark) .wrap > header button,
+:global(html.field-dark) .intro {
+  background: var(--field-surface);
+  color: var(--field-ink);
+  border-color: var(--field-line);
+}
+@media (max-width: 376px) {
+  .wrap > header {
+    gap: 5px;
+    font-size: 0.82rem;
+  }
+  .wrap > header button {
+    padding-inline: 9px;
+  }
+}

@@ -6,7 +6,7 @@ do $test$
 declare
   auth jsonb; result jsonb; assignment jsonb; payload jsonb; fix jsonb;
   admin_token text:=gen_random_uuid()::text; tok text; student_tok text;
-  admin_id uuid; club uuid; student uuid; ev uuid; did uuid; sid uuid; ticket uuid;
+  admin_id uuid; club uuid; student uuid; ev uuid; ev2 uuid; did uuid; sid uuid; ticket uuid;
   fac text; major_name text; denied boolean; op text;
 begin
   if current_user <> 'lab' or exists(select from public.users where role='STUDENT') then
@@ -70,13 +70,71 @@ begin
   insert into meet.entries(did,uid,cat,sports,state) values(did,student,2,array['บอล'],'BOOKED');
   fix:=jsonb_build_object('lat',14.35,'lon',100.56,'accuracy',5,'timestamp',extract(epoch from clock_timestamp())*1000);
   ticket:=(meet_api(student_tok,'qr',jsonb_build_object('event',ev,'day',did,'device',repeat('b',64),'fix',fix))->>'ticket')::uuid;
-  payload:=jsonb_build_object('event',ev,'day',did,'ticket',ticket,'reason','cannot override GPS');
-  result:=meet_api(tok,'scan',payload);
+  payload:=jsonb_build_object('event',ev,'day',did,'ticket',ticket);
+  -- An ordinary student assigned to scan remains unable to override GPS.
+  insert into users(student_id,password_hash,full_name,faculty,role,enrollment_year)
+    values('student-help','unused','Student helper',fac,'STUDENT',2568) returning id into admin_id;
+  insert into app_sessions(user_id,token_hash,expires_at) values(admin_id,encode(digest('helper','sha256'),'hex'),now()+interval '1 hour');
+  insert into meet.assignments(did,actor,cat,since,until_at) values(did,admin_id,2,now()-interval '1 hour',now()+interval '1 hour');
+  result:=meet_api('helper','scan',payload||'{"reason":"checked card"}');
   assert result->>'error' like 'GPS%',result::text;
-  result:=meet_api(tok,'scan',payload||jsonb_build_object('fix',fix));
-  assert result->>'state'='DONE',result::text;
+  result:=meet_api(tok,'scan',payload||'{"reason":"checked card"}');
+  assert result ? 'confirm','CLUB requires a prior ID check prompt';
+  result:=meet_api(tok,'scan',payload||'{"reason":"  a  b  "}');
+  assert result->>'confirm' like 'GPS%',result::text;
+  assert not (select used from meet.tickets where meet.tickets.ticket=(payload->>'ticket')::uuid);
+  result:=meet_api(tok,'scan',payload||jsonb_build_object('fix',fix||'{"lat":14.36}'));
+  assert (result->>'distance')::int > 100 and result ? 'confirm';
+  assert result->>'identity' like '%Lab athlete%';
+  result:=meet_api(student_tok,'qr',jsonb_build_object('event',ev,'day',did,'device',repeat('b',64),'fix',fix));
+  assert result->>'ticket'=payload->>'ticket' and (result->>'hold_ms')::int between 1 and 30000, result::text;
+  assert (result->>'expires')::timestamptz=(select expires from meet.tickets where meet.tickets.ticket=(payload->>'ticket')::uuid);
+  denied:=false;
+  begin perform meet_api(tok,'scan',payload||jsonb_build_object('event',gen_random_uuid(),'reason','checked card'));
+  exception when raise_exception then denied:=true; end;
+  assert denied;
+  -- Expiration and re-issue invalidate the pending approval, even for the same scanner.
+  update meet.tickets q set expires=clock_timestamp()-interval '1 second' where q.ticket=(payload->>'ticket')::uuid;
+  result:=meet_api(tok,'scan',payload||'{"reason":"checked card"}');
+  assert result ? 'error' and not result ? 'state';
+  result:=meet_api(student_tok,'qr',jsonb_build_object('event',ev,'day',did,'device',repeat('b',64),'fix',fix));
+  assert result->>'ticket'<>payload->>'ticket';
+  payload:=payload||jsonb_build_object('ticket',result->>'ticket');
+  result:=meet_api(tok,'scan',payload||'{"reason":"checked card"}');
+  assert result ? 'confirm';
+  assert (public.field_board(tok,ev,did)->>'total')::int=0;
+  assert public.field_board(tok,ev,did)->>'stations' is null;
+  perform meet_api(admin_token,'assign',assignment||'{"enabled":false}'::jsonb);
+  denied:=false;
+  begin perform meet_api(tok,'scan',payload||'{"reason":"checked card"}');
+  exception when raise_exception then denied:=true; end;
+  assert denied;
+  perform meet_api(admin_token,'assign',assignment||'{"enabled":true}'::jsonb);
+  result:=meet_api(tok,'scan',payload||'{"reason":"checked card"}');
+  assert result->>'state'='DONE' and result->>'alert' like '%checked card%',result::text;
+  assert (meet_api(tok,'scan',payload||'{"reason":"checked card"}')->>'duplicate')::boolean;
+  assert not exists(select from event_pass_private.field_checks where scanner=club and ticket_hash=digest(payload->>'ticket','sha256'));
+  assert (public.field_board(tok,ev,did)->>'own')::int=1;
+  result:=public.field_board(admin_token,ev,did);
+  assert result->>'entered'='1' and result->>'missing'='1' and result#>>'{series,14}'='1',result::text;
+  assert (result#>>'{stations,0,rate}')::int=1;
+  insert into public.events(title,location,status,activity_hours) values ('Test field','Lab','ACTIVE',1) returning id into ev2;
+  assert public.field_board(admin_token,ev2)->>'total'='0';
+  assert public.field_window(admin_token,ev2,true,now(),now()+interval '1 hour') ? 'ends';
+  denied:=false;
+  begin perform public.field_board(tok,ev2);
+  exception when raise_exception then denied:=true; end;
+  assert denied;
   perform meet_api(admin_token,'assign',assignment||'{"enabled":false}'::jsonb);
   assert meet_api(tok,'list')->'events'='[]'::jsonb;
+  denied:=false;
+  begin perform public.field_board(tok,ev,did);
+  exception when raise_exception then denied:=true; end;
+  assert denied;
+  denied:=false;
+  begin perform public.field_window(student_tok,ev2,true,now(),now()+interval '1 hour');
+  exception when raise_exception then denied:=true; end;
+  assert denied;
   assert admin_delete_user(admin_token,club)->>'success'='false';
 end $test$;
 rollback;

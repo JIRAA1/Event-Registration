@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase';
 import { getDeviceSecret } from '@/lib/device-identity';
 import { bannerBackground } from '@/lib/event-banner';
 import { Booking, api, type Meet } from '../../meet';
+import { FieldTools, hashSessionToken, VisitNotice, useVisits } from '../../field-tools';
 import styles from './registration.module.css';
 
 type Info = Pick<
@@ -47,6 +48,7 @@ export default function Registration() {
 }
 function RegistrationForm({ id }: { id: string }) {
   const [info, setInfo] = useState<Info | null>();
+  const [offset, setOffset] = useState(0);
   const [personal, setPersonal] = useState<Meet>();
   const [message, tell] = useState('');
   const [error, fail] = useState('');
@@ -55,6 +57,21 @@ function RegistrationForm({ id }: { id: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const revision = useRef(0);
   const token = useRef('');
+  const [studentSession, setStudentSession] = useState('');
+  useVisits(
+    personal?.days
+      .filter((d) => d.mine)
+      .map((d) => ({
+        key: d.id,
+        event:
+          personal.title + ' · ' + new Date(d.day).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok' }),
+        state: d.mine!.state,
+        at: d.mine!.finished || d.mine!.arrived,
+        ends: d.ends,
+        single: d.minutes[d.mine!.cat - 1] === -1,
+      })) || [],
+    studentSession,
+  );
   const reload = useCallback(async () => {
     const n = ++revision.current;
     try {
@@ -73,8 +90,10 @@ function RegistrationForm({ id }: { id: string }) {
         data?.role === 'STUDENT' ? (await api(key, 'list')).events.find((e: Meet) => e.id === id) : undefined;
       if (n !== revision.current) return;
       token.current = key;
+      setStudentSession(mine ? key : '');
       setPersonal(mine);
       setInfo(data);
+      setOffset(Date.parse(data.time) - Date.now());
       fail('');
     } catch (e) {
       if (n === revision.current) fail(errorText(e));
@@ -88,6 +107,29 @@ function RegistrationForm({ id }: { id: string }) {
       revision.current++;
     };
   }, [reload]);
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !studentSession) return;
+    let live = true,
+      channel: ReturnType<typeof client.channel> | undefined;
+    void hashSessionToken(studentSession)
+      .then((hash) => {
+        if (!live) return;
+        channel = client
+          .channel('aru-student:' + hash, { config: { private: true } })
+          .on('broadcast', { event: 'meet_scan' }, () => {
+            if (live) void reload();
+          })
+          .subscribe();
+      })
+      .catch(() => {
+        /* Polling stays active when realtime is unavailable. */
+      });
+    return () => {
+      live = false;
+      if (channel) void client.removeChannel(channel);
+    };
+  }, [studentSession, reload]);
   async function login(ev: React.FormEvent<HTMLFormElement>) {
     ev.preventDefault();
     if (busy || !supabase) return;
@@ -133,11 +175,13 @@ function RegistrationForm({ id }: { id: string }) {
   const banner = bannerBackground(info?.banner) || 'url(/event-track.svg)';
   return (
     <main className={styles.wrap}>
+      {studentSession && <VisitNotice key={studentSession} />}
       {busy && !logging && <LoadingMark overlay label="กำลังบันทึกข้อมูล" />}
       <header>
         <Link href="/">
           <Trophy size={20} /> ARU Event Pass
         </Link>
+        <FieldTools compact />
         {info && !info.role ? (
           <button
             onClick={() => {
@@ -173,7 +217,9 @@ function RegistrationForm({ id }: { id: string }) {
                 ? 'ฉบับร่าง'
                 : !info.accepting
                   ? 'ปิดรับสมัคร'
-                  : info.days.some((d) => !d.closed && Date.parse(d.opens) <= now && now < Date.parse(d.closes))
+                  : info.days.some(
+                        (d) => !d.closed && Date.parse(d.opens) <= now && now < Date.parse(d.closes),
+                      )
                     ? 'เปิดรับสมัคร'
                     : info.days.some((d) => !d.closed && Date.parse(d.opens) > now)
                       ? 'เร็ว ๆ นี้'
@@ -218,6 +264,7 @@ function RegistrationForm({ id }: { id: string }) {
               run={run}
               reload={reload}
               now={now}
+              offset={offset}
               login={() => {
                 tell('');
                 showLogin(true);

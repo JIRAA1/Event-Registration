@@ -3,7 +3,7 @@ import { confirmAction, askText } from '@/app/action-dialog';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { LoadingMark, ScanFlash, ScanReceipt, Viewfinder, TicketFrame, type ScanKind } from './feedback';
 import { QRCodeCanvas } from 'qrcode.react';
-import { CalendarDays, Trophy, ScanLine, ChevronRight } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Trophy, ScanLine, ChevronRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { getDeviceSecret } from '@/lib/device-identity';
 import { soundEngine } from '@/lib/sound';
@@ -31,6 +31,9 @@ import {
   RotateCcw,
   RefreshCw,
 } from 'lucide-react';
+import { Station, LiveBoard, fetchBoard } from './field-live';
+import { Countdown, useVisits } from './field-tools';
+import { QrPresentation } from './qr-presentation';
 import { Analytics, Metrics, ScanCounts } from './visuals';
 
 type Entry = {
@@ -103,7 +106,15 @@ type ScannerTools = {
 };
 type RemovedMeet = { id: string; title: string; deleted: string };
 type Run = (action: string, p?: Params, onError?: (message: string) => void) => Promise<boolean>;
-type Props = { token: string; role: string; event: Meet; run: Run; now: number; reload: () => void };
+type Props = {
+  token: string;
+  role: string;
+  event: Meet;
+  run: Run;
+  now: number;
+  offset?: number;
+  reload: () => void;
+};
 const local = (t: string | number) => new Date(+new Date(t) + 25200000).toISOString().slice(0, 16);
 const iso = (s: string) => new Date(s + ':00+07:00').toISOString();
 const date = (v: string) =>
@@ -195,6 +206,7 @@ export default function Meets({
   const [loaded, setLoaded] = useState(false);
   const [events, setEvents] = useState<Meet[]>([]),
     [now, setTime] = useState(Date.now),
+    [offset, setOffset] = useState(0),
     [id, select] = useState(''),
     [notice, tell] = useState(''),
     [error, fail] = useState('');
@@ -218,6 +230,7 @@ export default function Meets({
         setLoaded(true);
         setTrash(r.trash ?? []);
         setTime(ms(r.time));
+        setOffset(ms(r.time) - Date.now());
         fail('');
       }
     } catch (err) {
@@ -231,6 +244,26 @@ export default function Meets({
     };
   }, [reload]);
   useInterval(reload, 30000);
+  useEffect(() => {
+    if (role !== 'STUDENT') return;
+    window.addEventListener('field-meet-update', reload);
+    return () => window.removeEventListener('field-meet-update', reload);
+  }, [role, reload]);
+  useVisits(
+    events.flatMap((e) =>
+      e.days
+        .filter((d) => d.mine)
+        .map((d) => ({
+          key: d.id,
+          event: e.title + ' · ' + date(d.day),
+          state: d.mine!.state,
+          at: d.mine!.finished || d.mine!.arrived,
+          ends: d.ends,
+          single: d.minutes[d.mine!.cat - 1] === -1,
+        })),
+    ),
+    role === 'STUDENT' ? token : '',
+  );
   const admin = role === 'ADMIN',
     event = events.find((e) => e.id === id);
   const assign: ScannerTools['assign'] = async (ids, settings, progress) => {
@@ -312,7 +345,9 @@ export default function Meets({
           <ScanLine size={20} /> งานสแกนของสโมสร
         </h2>
         {loaded ? (
-          <p role="status">ยังไม่มีงานสแกนที่ได้รับมอบหมาย กรุณาแจ้งชื่อบัญชีให้แอดมินเพิ่มในวันที่ปฏิบัติงาน</p>
+          <p role="status">
+            ยังไม่มีงานสแกนที่ได้รับมอบหมาย กรุณาแจ้งชื่อบัญชีให้แอดมินเพิ่มในวันที่ปฏิบัติงาน
+          </p>
         ) : (
           <LoadingMark label="กำลังตรวจสอบงานที่ได้รับมอบหมาย" />
         )}
@@ -326,6 +361,16 @@ export default function Meets({
   )
     return null;
   if (role === 'STUDENT' && (shortcut === 'qr' || shortcut === 'codes')) {
+    const next =
+      shortcut === 'qr'
+        ? events
+            .flatMap((e) =>
+              e.days
+                .filter((d) => d.mine?.state === 'BOOKED' && !d.closed && now < ms(d.starts))
+                .map((day) => ({ e, day })),
+            )
+            .sort((a, b) => ms(a.day.starts) - ms(b.day.starts))[0]
+        : undefined;
     const list = events.flatMap((e) =>
       e.days
         .filter((d) =>
@@ -341,7 +386,17 @@ export default function Meets({
           <Trophy size={20} /> หลายวันและกีฬา
         </h2>
         {error && <p role="alert">{error}</p>}
-        {!list.length && <small>{shortcut === 'codes' ? 'ยังไม่มีรหัส' : 'ยังไม่มีรอบที่เปิดสแกน'}</small>}
+        {!list.length && next && (
+          <article>
+            <h3>
+              {next.e.title} · {date(next.day.day)}
+            </h3>
+            <Countdown offset={offset} refresh={reload} starts={next.day.starts} ends={next.day.ends} />
+          </article>
+        )}
+        {!list.length && !next && (
+          <small>{shortcut === 'codes' ? 'ยังไม่มีรหัส' : 'ยังไม่มีรอบที่เปิดสแกน'}</small>
+        )}
         {list.map(({ e, day }) => (
           <article key={day.id}>
             <h3>{e.title}</h3>
@@ -352,12 +407,20 @@ export default function Meets({
               <Code value={day.mine!.code!} />
             ) : (
               <>
+                <Countdown offset={offset} refresh={reload} starts={day.starts} ends={day.ends} />
                 <button aria-expanded={id === day.id} onClick={() => select(id === day.id ? '' : day.id)}>
                   <ScanLine size={17} />
                   {id === day.id ? 'ปิดบัตร' : 'เปิด QR'}
                 </button>
                 {id === day.id && (
-                  <Card key={day.mine!.state} token={token} event={e.id} day={day.id} reload={reload} />
+                  <Card
+                    title={e.title}
+                    key={day.mine!.state}
+                    token={token}
+                    event={e.id}
+                    day={day.id}
+                    reload={reload}
+                  />
                 )}
               </>
             )}
@@ -430,10 +493,13 @@ export default function Meets({
                   className="light"
                   onClick={async () => {
                     if (
-                      await confirmAction('กู้คืน “' + record.title + '” เป็นฉบับร่างพร้อมข้อมูลเดิมหรือไม่?', {
-                        title: 'กู้คืนกิจกรรม',
-                        accept: 'กู้คืน',
-                      })
+                      await confirmAction(
+                        'กู้คืน “' + record.title + '” เป็นฉบับร่างพร้อมข้อมูลเดิมหรือไม่?',
+                        {
+                          title: 'กู้คืนกิจกรรม',
+                          accept: 'กู้คืน',
+                        },
+                      )
                     )
                       void run('restore', { event: record.id, title: record.title });
                   }}
@@ -547,6 +613,7 @@ export default function Meets({
                         {ticket === today.id && (
                           <Card
                             key={today.mine.state}
+                            title={e.title}
                             token={token}
                             event={e.id}
                             day={today.id}
@@ -569,6 +636,7 @@ export default function Meets({
                       role={role}
                       run={run}
                       now={now}
+                      offset={offset}
                       reload={reload}
                     />
                   )}
@@ -591,7 +659,10 @@ function Workspace(props: Props & ScannerTools) {
     allowed[0];
   return (
     <>
-      <nav hidden={role === 'ADMIN' && !day} className={role === 'STUDENT' && day ? 'ep-club-tabs' : undefined}>
+      <nav
+        hidden={role === 'ADMIN' && !day}
+        className={role === 'STUDENT' && day ? 'ep-club-tabs' : undefined}
+      >
         {role === 'ADMIN' && (
           <button aria-pressed={tab === 'admin'} onClick={() => show('admin')}>
             จัดการ / รายงาน
@@ -651,6 +722,7 @@ export function Booking({
   token,
   run,
   now,
+  offset,
   reload,
   guest,
   login,
@@ -687,12 +759,24 @@ export function Booking({
                   {status(r.state, d, now)} · {r.cat === 1 ? 'ผู้ชม' : r.sports.join(', ')}
                 </b>
               )}
+              {r && ['BOOKED', 'IN', 'DONE'].includes(r.state) && (
+                <DayProgress entry={r} single={d.minutes[r.cat - 1] === -1} ended={closed(d, now)} />
+              )}
               {r?.code ? (
                 <Code value={r.code} />
               ) : (
                 r?.state === 'DONE' && (
                   <p>{r.eligible ? 'รอจัดสรร Passcode' : 'ชั้นปีนี้ไม่มีสิทธิ์รับ Passcode'}</p>
                 )
+              )}
+              {r && ['BOOKED', 'IN'].includes(r.state) && (
+                <Countdown
+                  offset={offset}
+                  refresh={reload}
+                  starts={d.starts}
+                  ends={d.ends}
+                  closed={d.closed}
+                />
               )}
               {scan && (
                 <button className="w-full my-2" onClick={() => open(active === d.id ? '' : d.id)}>
@@ -708,7 +792,7 @@ export function Booking({
                 </button>
               )}
               {scan && active === d.id && (
-                <Card key={r.state} token={token} event={e.id} day={d.id} reload={reload} />
+                <Card title={e.title} key={r.state} token={token} event={e.id} day={d.id} reload={reload} />
               )}
               {e.daily_feedback && r?.state === 'DONE' && <Rate key={d.id} d={d} run={run} />}
             </>
@@ -746,12 +830,33 @@ function Rate({ d, run }: { d: Day; run: Run }) {
     </details>
   );
 }
+function DayProgress({ entry, single, ended }: { entry: Entry; single: boolean; ended: boolean }) {
+  const done = entry.state === 'DONE',
+    arrived = done || entry.state === 'IN';
+  const steps: [string, boolean][] = [
+    ['ลงทะเบียน', true],
+    [single ? 'ยืนยันเข้าร่วม' : 'สแกนเข้า', arrived],
+  ];
+  if (!single) steps.push([ended && !done && arrived ? 'ไม่สแกนออก' : 'สแกนออก', done]);
+  if (entry.eligible && (!ended || done)) steps.push(['รับรหัส', !!entry.code]);
+  return (
+    <ol className="ep-timeline">
+      {steps.map(([label, ok]) => (
+        <li key={label} data-done={ok}>
+          {ok ? <CheckCircle2 size={17} /> : <Clock3 size={17} />} {label}
+        </li>
+      ))}
+    </ol>
+  );
+}
 function Card({
+  title,
   token,
   event,
   day,
   reload,
 }: {
+  title: string;
   token: string;
   event: string;
   day: string;
@@ -763,15 +868,19 @@ function Card({
   useEffect(() => {
     let live = true;
     let generation = 0;
+    let timer: ReturnType<typeof setTimeout>;
     const load = async () => {
+      clearTimeout(timer);
+      const n = ++generation;
       if (document.hidden) {
         set('');
         return;
       }
-      const n = ++generation;
+      let delay = 14000;
       try {
         const res = await api(token, 'qr', { event, day, fix: gps.read(), device: getDeviceSecret() });
         if (live && generation === n) {
+          if (res.hold_ms > 0) delay = Math.min(30000, Number(res.hold_ms)) + 100;
           set(res.ticket);
           fail('');
           reload();
@@ -782,30 +891,37 @@ function Card({
           set('');
           reload();
         }
+      } finally {
+        if (live && generation === n)
+          timer = setTimeout(() => {
+            if (delay !== 14000) set('');
+            void load();
+          }, delay);
       }
     };
     void load();
-    const timer = setInterval(load, 14000);
     document.addEventListener('visibilitychange', load);
     return () => {
       live = false;
-      clearInterval(timer);
+      clearTimeout(timer);
       document.removeEventListener('visibilitychange', load);
     };
   }, [token, event, day, gps.ready, gps.read, reload]);
   return (
     <div className="grid justify-items-center gap-2">
       {qr ? (
-        <TicketFrame>
-          <QRCodeCanvas
-            value={'ARUM:' + qr}
-            size={448}
-            marginSize={4}
-            style={{ width: 224, height: 224 }}
-            level="M"
-            aria-label="QR กิจกรรมประจำวัน"
-          />
-        </TicketFrame>
+        <QrPresentation title={title}>
+          <TicketFrame>
+            <QRCodeCanvas
+              value={'ARUM:' + qr}
+              size={448}
+              marginSize={4}
+              style={{ width: 224, height: 224 }}
+              level="M"
+              aria-label="QR กิจกรรมประจำวัน"
+            />
+          </TicketFrame>
+        </QrPresentation>
       ) : (
         !err && <LoadingMark label="กำลังโหลด QR" />
       )}
@@ -859,14 +975,18 @@ function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
       let res = await send();
       if (res.confirm) {
         const reason = await askText(
-          res.confirm +
-            (res.distance != null ? ' · ห่างจากจุดสแกน ' + res.distance + ' เมตร' : '') +
+          (res.identity ? res.identity + '\n' : '') +
+            res.confirm +
+            (res.distance != null && !res.confirm.includes('เมตร')
+              ? ' · ห่างจากจุดสแกน ' + res.distance + ' เมตร'
+              : '') +
             '\nตรวจบัตรนักศึกษาตัวจริงก่อนยืนยัน',
           {
             title: 'ตรวจสอบตำแหน่งก่อนสแกน',
-            accept: 'ยืนยันการสแกน',
+            accept: role === 'CLUB' ? 'ตรวจบัตรแล้ว ยืนยัน' : 'ยืนยันการสแกน',
             field: {
               label: 'เหตุผลที่ยืนยัน',
+              strictMin: true,
               min: 4,
               max: 200,
               placeholder: 'เช่น ตรวจบัตรแล้ว สัญญาณ GPS คลาดเคลื่อน',
@@ -876,20 +996,27 @@ function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
         if (!reason || reason.trim().length < 4) throw Error('ไม่ได้ยืนยัน');
         res = await send(reason);
       }
+      if (!res || (!res.error && !res.duplicate && !res.confirm && !['IN', 'DONE'].includes(res.state)))
+        throw Error('ยังไม่ได้รับการยืนยันจากเซิร์ฟเวอร์ ตรวจประวัติก่อนสแกนซ้ำ');
       if (res.duplicate) {
         setResult({ kind: 'duplicate', title: res.error || 'รหัสนี้ถูกสแกนแล้ว' });
         soundEngine.playDuplicate();
       } else if (res.error || res.confirm) throw Error(res.error || res.confirm);
       else {
         setResult({
-          kind: res.state === 'DONE' ? (d.minutes.some((m) => m === -1) ? 'done' : 'checkout') : 'success',
+          kind: res.state === 'DONE' ? (res.single ? 'done' : 'checkout') : 'success',
           title: [res.message, res.alert].filter(Boolean).join(' · '),
         });
         if (res.state === 'DONE') soundEngine.playCheckOutSuccess();
         else soundEngine.playCheckInSuccess();
       }
     } catch (e) {
-      setResult({ kind: 'error', title: message(e) });
+      setResult({
+        kind: 'error',
+        title: /fetch|network|timeout|abort|ติดต่อระบบไม่ได้/i.test(message(e))
+          ? 'ยังไม่ได้รับการยืนยันจากเซิร์ฟเวอร์ ตรวจประวัติก่อนสแกนซ้ำ'
+          : message(e),
+      });
       soundEngine.playError();
     } finally {
       setChecking(false);
@@ -941,40 +1068,54 @@ function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
         {time(d.starts)} – {time(d.ends)}
       </p>
       <LocationAccess gps={gps} />
-      <div className="ep-camera ep-meet-camera" data-on={on}>
-        <div id="meet-camera" className="relative z-[1] mx-auto w-full max-w-md overflow-hidden rounded-xl" />
-        <Viewfinder active={on} checking={checking} />
-        <ScanFlash signal={result ?? null} kind={result?.kind} title={result?.title} />
-      </div>
-      <button
-        disabled={unavailable}
-        onClick={() => {
-          soundEngine.unlockAudio();
-          setIssue('');
-          toggle(!on);
-        }}
+      {role === 'CLUB' && <small>หาก GPS ไม่ผ่าน ให้ตรวจบัตรนักศึกษาตัวจริงและระบุเหตุผลก่อนยืนยัน</small>}
+      <Station
+        token={token}
+        eventId={event.id}
+        day={d.id}
+        title={event.title + ' · ' + date(d.day)}
+        active={on}
+        gps={gps.ready}
+        change={result}
       >
-        <Camera size={18} />
-        {unavailable ? 'นอกเวลาสแกน' : on ? 'หยุดกล้อง' : 'เปิดกล้องสแกน'}
-      </button>
-      {on && (
-        <CameraTools
-          key={String(front)}
-          reader="meet-camera"
-          swap={async () => {
-            const reader = cam.current;
-            if (!reader?.isScanning) return;
-            try {
-              await reader.stop();
-              face(!front);
-            } catch {
-              setIssue('สลับกล้องไม่ได้');
-            }
+        <div className="ep-camera ep-meet-camera" data-on={on}>
+          <div
+            id="meet-camera"
+            className="relative z-[1] mx-auto w-full max-w-md overflow-hidden rounded-xl"
+          />
+          <Viewfinder active={on} checking={checking} />
+          <ScanFlash signal={result ?? null} kind={result?.kind} title={result?.title} />
+        </div>
+        <button
+          disabled={unavailable}
+          onClick={() => {
+            soundEngine.unlockAudio();
+            setIssue('');
+            toggle(!on);
           }}
-        />
-      )}
-      {result && <ScanReceipt kind={result.kind} title={result.title} />}
-      {issue && <p role="alert">{issue}</p>}
+        >
+          <Camera size={18} />
+          {unavailable ? 'นอกเวลาสแกน' : on ? 'หยุดกล้อง' : 'เปิดกล้องสแกน'}
+        </button>
+        {on && (
+          <CameraTools
+            key={String(front)}
+            reader="meet-camera"
+            swap={async () => {
+              const reader = cam.current;
+              if (!reader?.isScanning) return;
+              try {
+                await reader.stop();
+                face(!front);
+              } catch {
+                setIssue('สลับกล้องไม่ได้');
+              }
+            }}
+          />
+        )}
+        {result && <ScanReceipt kind={result.kind} title={result.title} />}
+        {issue && <p role="alert">{issue}</p>}
+      </Station>
       <small>ผลสแกนล่าสุดในรอบนี้ · สูงสุด 50 ครั้ง</small>
       <ScanCounts
         kinds={records.items.map((x) =>
@@ -993,7 +1134,7 @@ function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
   );
 }
 
-function Editor({ run, event, d }: { run: Run; event?: Meet; d?: Day }) {
+function Editor({ run, event, d, token }: { token?: string; run: Run; event?: Meet; d?: Day }) {
   const [err, fail] = useState('');
   const [sports, setSports] = useState(event?.sports ?? true);
   const today = local(Date.now()).slice(0, 10);
@@ -1022,7 +1163,13 @@ function Editor({ run, event, d }: { run: Run; event?: Meet; d?: Day }) {
     move(step + 1);
     form.scrollIntoView({ block: 'start' });
   };
-  const field = (name: string, label: string, value: string | number = '', type = 'text', required = true) => (
+  const field = (
+    name: string,
+    label: string,
+    value: string | number = '',
+    type = 'text',
+    required = true,
+  ) => (
     <label>
       {label}
       <input
@@ -1088,6 +1235,23 @@ function Editor({ run, event, d }: { run: Run; event?: Meet; d?: Day }) {
         days.push(settings);
       }
       if (event) {
+        if (d && !d.closed && has('closed') && token) {
+          const totals = await fetchBoard({ token, eventId: event.id, day: d.id }).catch(() => undefined);
+          const details = totals?.series
+            ? [
+                'เข้าร่วมสะสม ' + totals.entered + ' คน · จบแล้ว ' + totals.complete + ' คน',
+                'ยังไม่สแกนออก ' + totals.remaining + ' คน',
+                'รหัสยังไม่แจก ' + totals.free + ' รหัส · รอรหัส ' + totals.missing + ' คน',
+              ].join('\n')
+            : 'โหลดสรุปไม่ได้ กรุณาตรวจสอบยอดก่อนยืนยัน';
+          if (
+            !(await confirmAction(details + '\nเมื่อปิดรอบจะสแกนเพิ่มไม่ได้', {
+              title: 'ปิดรอบ ' + date(d.day) + '?',
+              accept: 'ปิดรอบ',
+            }))
+          )
+            return;
+        }
         if (has('copy')) {
           if (
             !(await confirmAction('คัดลอกเงื่อนไขไปทุกวัน? เวลาเปิดและปิดสแกนจะอิงวันที่ของแต่ละรอบ', {
@@ -1239,7 +1403,10 @@ function Editor({ run, event, d }: { run: Run; event?: Meet; d?: Day }) {
         <article>
           <h3>{String(review.title)}</h3>
           {review.banner && (
-            <div className="ep-preview" style={{ backgroundImage: bannerBackground(String(review.banner)) }} />
+            <div
+              className="ep-preview"
+              style={{ backgroundImage: bannerBackground(String(review.banner)) }}
+            />
           )}
           <p>{String(review.description)}</p>
           <p>
@@ -1249,7 +1416,8 @@ function Editor({ run, event, d }: { run: Run; event?: Meet; d?: Day }) {
             สแกน {String(review.starts)} – {String(review.ends)} น. · {String(review.hours)} ชม.
           </p>
           <p>
-            เลือกได้ {String(review.max)} วัน · รับผู้ชม {String(review.cap0)} {review.over0 ? '(เกินได้)' : ''}{' '}
+            เลือกได้ {String(review.max)} วัน · รับผู้ชม {String(review.cap0)}{' '}
+            {review.over0 ? '(เกินได้)' : ''}{' '}
             {sports &&
               ' / นักกีฬา ' + review.cap1 + ' ' + (review.over1 ? '(เกินได้)' : '') + ' · ' + review.sports}
           </p>
@@ -1363,7 +1531,9 @@ function Imports({ d, run, initial }: { d: Day; run: Run; initial: string }) {
         'ยืนยันนำเข้า ' +
           rows.length +
           ' รายการ? ' +
-          (mode === 'roster' ? 'รายชื่อนี้จะได้รับการรับรองและลงทะเบียนนักกีฬา' : 'รหัสจะถูกแจกให้ผู้รอทันที'),
+          (mode === 'roster'
+            ? 'รายชื่อนี้จะได้รับการรับรองและลงทะเบียนนักกีฬา'
+            : 'รหัสจะถูกแจกให้ผู้รอทันที'),
         { title: 'ตรวจสอบก่อนนำเข้า', accept: 'นำเข้าข้อมูล' },
       ))
     )
@@ -1426,7 +1596,9 @@ function Imports({ d, run, initial }: { d: Day; run: Run; initial: string }) {
             set(
               data
                 .map((r) =>
-                  r.map((c) => (c instanceof Date ? c.toISOString().slice(0, 10) : String(c ?? ''))).join('\t'),
+                  r
+                    .map((c) => (c instanceof Date ? c.toISOString().slice(0, 10) : String(c ?? '')))
+                    .join('\t'),
                 )
                 .join('\n'),
             );
@@ -1567,7 +1739,10 @@ function Assign({
           }}
         />
       </label>
-      <small>ใช้บัญชีเดิมของแต่ละคน นักศึกษาได้รับสิทธิ์สแกนเฉพาะวันที่มอบหมายและข้าม GPS ไม่ได้</small>
+      <small>
+        สตาฟสโมสร (CLUB) ตรวจบัตรและยืนยันกรณี GPS ไม่ผ่านได้เฉพาะงานที่มอบหมาย บัญชีนักศึกษาที่ช่วยสแกนข้าม
+        GPS ไม่ได้
+      </small>
       {!!ids.length && (
         <>
           <b>
@@ -1691,7 +1866,8 @@ function MoveToTrash({ event, data, run }: { event: Meet; data: Summary; run: Ru
           </h3>
           <p className="meet-remove-title">{event.title}</p>
           <small>
-            {event.days.length} วัน · ผู้สมัครรวมทุกวัน {active.length} รายการ · แจก Passcode แล้ว {issued} รหัส
+            {event.days.length} วัน · ผู้สมัครรวมทุกวัน {active.length} รายการ · แจก Passcode แล้ว {issued}{' '}
+            รหัส
           </small>
           <p id="meet-trash-note">
             ลิงก์สมัครและการสแกนจะหยุดทุกวัน นักศึกษาจะดูรหัสของงานนี้ไม่ได้จนกว่าจะกู้คืนและเผยแพร่อีกครั้ง
@@ -1925,7 +2101,9 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign }: Props
         const full: Summary = await api(token, 'report', { event: e.id, full: true });
         rows = [
           ['เวลา', 'ผู้ทำรายการ', 'รหัสนักศึกษา', 'รายการ', 'รายละเอียด', 'แจ้งเตือน'],
-          ...full.log.filter(inScope).map((x) => [time(x.at), x.actor, x.student, x.action, x.detail, x.alert]),
+          ...full.log
+            .filter(inScope)
+            .map((x) => [time(x.at), x.actor, x.student, x.action, x.detail, x.alert]),
         ];
       }
       const name = e.title + ' · ' + report;
@@ -2076,7 +2254,7 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign }: Props
       <div key={d.id}>
         <details open hidden={panel !== 'ตั้งค่า'}>
           <summary>เวลา จำนวนรับ GPS และ Passcode</summary>
-          <Editor key={d.updated} event={e} d={d} run={act} />
+          <Editor key={d.updated} token={token} event={e} d={d} run={act} />
         </details>
         <details open hidden={panel !== 'Passcode'}>
           <summary>เติม Passcode</summary>
@@ -2182,7 +2360,9 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign }: Props
           </details>
         )}
       </div>
-      <article hidden={!['ภาพรวม', 'ผู้เข้าร่วม', 'นักกีฬา', 'ประวัติ', 'ผู้สแกน', 'Passcode'].includes(panel)}>
+      <article
+        hidden={!['ภาพรวม', 'ผู้เข้าร่วม', 'นักกีฬา', 'ประวัติ', 'ผู้สแกน', 'Passcode'].includes(panel)}
+      >
         <h3 className="ep-report-clock">
           <Clock3 size={16} /> <span>{all ? 'รวมทุกวัน' : date(d.day)} · </span> อัปเดตทุก 15 วินาที
         </h3>
@@ -2199,6 +2379,13 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign }: Props
         </label>
         {panel === 'ภาพรวม' && (
           <>
+            <LiveBoard
+              token={token}
+              eventId={e.id}
+              day={d.id}
+              key={d.id}
+              title={e.title + ' · ' + date(d.day)}
+            />
             <Metrics items={metrics.slice(1, 9).map((row) => [String(row[0]), row[3]])} />
             <Analytics
               visits={present.map((x) => ({ time: x.arrived, faculty: x.faculty, day: lookup(x.did).day }))}
@@ -2323,7 +2510,9 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign }: Props
               </small>
               {!['IN', 'DONE'].includes(x.state) && (
                 <nav>
-                  {x.state === 'PENDING' && <button onClick={() => change(2, x.sports)}>รับรองนักกีฬา</button>}
+                  {x.state === 'PENDING' && (
+                    <button onClick={() => change(2, x.sports)}>รับรองนักกีฬา</button>
+                  )}
                   <button className="light" onClick={() => change(1, [])}>
                     ลงเป็นผู้ชม
                   </button>
@@ -2417,8 +2606,8 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign }: Props
           {logs.map((x, i) => (
             <p key={i}>
               {time(x.at)} · {x.actor} {x.student}{' '}
-              {x.action === 'trash' ? 'ย้ายไปถังขยะ' : x.action === 'restore' ? 'กู้คืน' : x.action} {x.detail}{' '}
-              <b className="text-red-700">{x.alert}</b>
+              {x.action === 'trash' ? 'ย้ายไปถังขยะ' : x.action === 'restore' ? 'กู้คืน' : x.action}{' '}
+              {x.detail} <b className="text-red-700">{x.alert}</b>
             </p>
           ))}
         </div>

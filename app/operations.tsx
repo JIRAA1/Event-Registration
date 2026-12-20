@@ -1,5 +1,6 @@
 'use client';
 
+import { LiveBoard } from './field-live';
 import { showNotice } from '@/app/action-dialog';
 import { useEffect, useState } from 'react';
 import {Metrics,ScanCounts} from './visuals';
@@ -185,6 +186,7 @@ export function Monitor({token,eventId,event}:Access & {event:EventInfo}) {
       <button type="button" disabled={failed} className={button} onClick={()=>printReport(event,stats,counts)}><Printer size={16} className="mr-2 inline"/>รายงานสรุป / PDF</button>
     </div>
     <Metrics items={counts}/>
+    <LiveBoard key={eventId} token={token} eventId={eventId} title={event.title}/>
     <details open={stats.alerts.length>0} className="rounded-xl bg-amber-50 p-3 text-amber-950">
       <summary className="cursor-pointer font-bold">แจ้งเตือนอุปกรณ์ · {stats.alerts.length} รายการล่าสุด (สูงสุด 30)</summary>
       <div className="max-h-56 overflow-auto">{stats.alerts.map((r,i)=><p className="py-1 text-sm" key={i}>{time(r.at)} · {r.student} · {r.alert}</p>)}</div>

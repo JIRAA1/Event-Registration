@@ -91,3 +91,8 @@
  .content input,.content select {font-size:16px;}
  .content :global(.ep-admission) {margin-top:0;}
 }
+
+.brand :global(.field-tools) {margin-left:auto;flex:none}
+:global(html.field-dark) .page {background:#0a1323;color:var(--field-ink)}
+:global(html.field-dark) .sheet {background:var(--field-surface);border-color:var(--field-line)}
+:global(html.field-dark) .content :is(h2,label small,footer) {color:var(--field-ink)}
