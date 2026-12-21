@@ -8,6 +8,7 @@ declare
   admin_token text:=gen_random_uuid()::text; tok text; student_tok text;
   admin_id uuid; club uuid; student uuid; ev uuid; ev2 uuid; did uuid; sid uuid; ticket uuid;
   fac text; major_name text; denied boolean; op text;
+  days16 uuid[]; staff_id uuid; festival uuid;
 begin
   if current_user <> 'lab' or exists(select from public.users where role='STUDENT') then
     raise exception 'Use an empty, isolated lab';
@@ -136,6 +137,53 @@ begin
   exception when raise_exception then denied:=true; end;
   assert denied;
   assert admin_delete_user(admin_token,club)->>'success'='false';
+
+  -- A day keeps its own hours. Admin-only, no implicit replacements or partial writes.
+  select id into strict staff_id from public.users where student_id='normal-staff';
+  insert into meet.events(title,sports,max_days,daily_feedback,published)
+    values('Sixteen days',true,16,false,true) returning id into festival;
+  insert into meet.days(eid,day,venue,sports,opens,closes,edits,starts,ends,cap,overflow,minutes,hours,years,waitlist,split,radius,threshold)
+    select festival,dt,'Lab',array['บอล'],dt-2,dt-1,dt-1,dt+time '08:00',dt+time '17:00'+(i%3)*interval '1 hour',
+      array[5,5],array[false,false],array[-1,-1],1,array[2],false,false,100,30
+    from (select i,current_date+i dt from generate_series(1,16) i) x;
+  select array_agg(id order by id) into days16 from meet.days where eid=festival;
+  denied:=false;
+  begin perform meet_assign_days(tok,festival,days16,array[club],2);
+  exception when raise_exception then denied:=true; end;
+  assert denied;
+  denied:=false;
+  begin perform meet_assign_days(admin_token,festival,days16,array[student],2);
+  exception when raise_exception then denied:=true; end;
+  assert denied;
+  denied:=false;
+  begin perform meet_assign_days(admin_token,festival,days16||did,array[club],2);
+  exception when raise_exception then denied:=true; end;
+  assert denied;
+  denied:=false;
+  begin perform meet_assign_days(admin_token,festival,days16,array[club,club],2);
+  exception when raise_exception then denied:=true; end;
+  assert denied;
+  denied:=false;
+  begin perform meet_assign_days(admin_token,festival,days16,array[club],2,'missing');
+  exception when raise_exception then denied:=true; end;
+  assert denied;
+  update meet.days set closed=true where id=days16[16];
+  denied:=false;
+  begin perform meet_assign_days(admin_token,festival,days16,array[club],2);
+  exception when raise_exception then denied:=true; end;
+  assert denied;
+  assert not exists(select from meet.assignments a where a.did=any(days16));
+  update meet.days set closed=false where id=days16[16];
+  result:=meet_assign_days(admin_token,festival,days16,array[club,staff_id],2,'บอล');
+  assert result='{"added":32,"kept":0,"suspended":0}'::jsonb,result::text;
+  assert (select count(*) from meet.assignments a join meet.days b on b.id=a.did
+    where b.eid=festival and a.since=b.starts and a.until_at=b.ends and a.enabled and a.cat=2
+    and a.sport='บอล' and ((a.actor=club and a.faculty=fac) or (a.actor=staff_id and a.faculty is null)))=32;
+  perform meet_api(admin_token,'assign',jsonb_build_object('event',festival,'day',days16[3],'sid','club-test','enabled',false));
+  result:=meet_assign_days(admin_token,festival,days16,array[club],0,'','',true);
+  assert result='{"added":0,"kept":15,"suspended":1}'::jsonb,result::text;
+  assert (select count(*) from meet.assignments a where a.did=any(days16) and a.actor=club and a.enabled and a.cat=2 and a.faculty=fac)=15;
+  assert (select count(*) from meet.log l where l.eid=festival and action='assign')=33;
 end $test$;
 rollback;
 select 'club scanner tests passed';

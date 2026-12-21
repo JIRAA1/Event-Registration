@@ -297,3 +297,166 @@
   color: #334155;
   font-size: 0.9rem;
 }
+
+.meet .ep-assign {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.meet .ep-grant-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--field-line);
+}
+.meet .ep-grant-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--field-ink);
+}
+.meet .ep-grant-heading svg {
+  color: var(--field-accent);
+}
+.meet .ep-grant-total {
+  padding: 2px 8px;
+  background: var(--field-alt);
+  color: var(--field-dim);
+  border-radius: 20px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+.meet button.ep-grant-reset.light {
+  margin-left: auto;
+  background: transparent;
+  color: var(--field-accent);
+  font-size: 0.82rem;
+  padding: 3px 6px;
+  min-height: 34px;
+}
+.meet .ep-grant-modes,
+.meet .ep-grant-filter,
+.meet .ep-grant-days,
+.meet .ep-grant-accounts {
+  display: grid;
+  gap: 6px;
+}
+.meet .ep-grant-modes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.meet .ep-grant-modes button {
+  font-size: 0.87rem;
+  padding: 6px;
+}
+.meet .ep-grant-modes button[aria-pressed='false'] {
+  background: var(--field-alt);
+  color: var(--field-ink);
+}
+.meet .ep-grant-filter {
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 30%);
+  align-items: end;
+}
+.meet .ep-grant-filter label {
+  position: relative;
+}
+.meet .ep-grant-filter svg {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--field-dim);
+}
+.meet .ep-grant-filter input[type='search'] {
+  padding-left: 34px;
+  margin: 0;
+}
+.meet .ep-grant-filter select {
+  margin: 0;
+}
+.meet .ep-grant-days,
+.meet .ep-grant-accounts {
+  max-height: 228px;
+  overflow-y: auto;
+  padding: 2px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.meet .ep-grant-days {
+  grid-template-columns: repeat(auto-fit, minmax(min(113px, 100%), 1fr));
+}
+.meet .ep-grant-accounts {
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+}
+.meet .ep-grant-box label[data-picked] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px;
+  cursor: pointer;
+  background: var(--field-surface);
+  border: 1px solid var(--field-line);
+  border-radius: 11px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.meet .ep-grant-box input[type='checkbox'] {
+  margin: 0;
+  flex: none;
+}
+.meet .ep-grant-box label[data-picked='true'] {
+  border-color: color-mix(in srgb, var(--field-accent) 55%, var(--field-line));
+  background: color-mix(in srgb, var(--field-accent) 7%, var(--field-surface));
+}
+.meet .ep-grant-box label[data-disabled='true'] {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.meet .ep-grant-box small {
+  margin: 0;
+  color: var(--field-dim);
+  font-size: 0.79rem;
+}
+.meet .ep-grant-days small {
+  font-size: 0.73rem;
+  white-space: nowrap;
+}
+.meet .ep-grant-accounts .ep-scanner-role {
+  margin: 0 0 0 auto;
+  padding: 2px 7px;
+  font-size: 0.72rem;
+}
+.meet .ep-grant-info,
+.meet .ep-assign [role='status'] {
+  background: var(--field-alt);
+  border-radius: 12px;
+  padding: 10px;
+  margin: 0;
+  color: var(--field-ink);
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+@media (max-width: 580px) {
+  .meet form.ep-assign {
+    padding: 8px;
+    border: 0;
+  }
+  .meet .ep-grant-filter {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .meet .ep-grant-days {
+    max-height: 190px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .meet .ep-grant-days label[data-picked] {
+    padding: 6px 4px;
+    gap: 4px;
+    font-size: 0.8rem;
+  }
+  .meet .ep-grant-days small {
+    font-size: 0.69rem;
+  }
+}

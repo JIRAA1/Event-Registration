@@ -12,6 +12,7 @@ import type { Html5Qrcode } from 'html5-qrcode';
 import { MobileSection } from './mobile-section';
 import { MeetShare } from './meet-share';
 import { DayPicker } from './day-picker';
+import { ScanDays, ScannerPicker, availableDay, type ScannerAccount } from './scanner-picker';
 import { bannerBackground, bannerWarning } from '@/lib/event-banner';
 import './meet.css';
 import './calendar.css';
@@ -89,7 +90,7 @@ export type Meet = {
   days: Day[];
 };
 type Params = Record<string, unknown>;
-type ScannerAccount = { id: string; student_id: string; full_name: string; role: string; faculty: string };
+
 const clubScanner = (role?: string) => role === 'STUDENT' || role === 'CLUB';
 const scannerRole = (account?: ScannerAccount) =>
   account?.role === 'STUDENT'
@@ -101,6 +102,14 @@ const scannerRole = (account?: ScannerAccount) =>
         : 'ไม่พบประเภทบัญชี';
 type ScannerTools = {
   accounts: ScannerAccount[];
+  assignDays: (request: {
+    p_days: string[];
+    p_accounts: string[];
+    p_cat: number;
+    p_sport: string;
+    p_faculty: string;
+    p_cross: boolean;
+  }) => Promise<{ added: number; kept: number; suspended: number }>;
   faculties: { id: string; name: string }[];
   assign: (ids: string[], settings: Params, progress: (done: number) => void) => Promise<Map<string, string>>;
 };
@@ -266,6 +275,31 @@ export default function Meets({
   );
   const admin = role === 'ADMIN',
     event = events.find((e) => e.id === id);
+  const assignDays: ScannerTools['assignDays'] = async (request) => {
+    if (busy || !admin || !event || !supabase || sessionStorage.getItem('aru-session-token') !== token)
+      throw Error('กรุณาตรวจสอบบัญชีแอดมินและกิจกรรมที่เลือก');
+    wait(true);
+    tell('');
+    try {
+      const { data, error } = await supabase.rpc('meet_assign_days', {
+        p_token: token,
+        p_event: event.id,
+        ...request,
+      });
+      if (
+        error ||
+        !data ||
+        data.added + data.kept + data.suspended !== request.p_days.length * request.p_accounts.length
+      )
+        throw Error(
+          error?.code === 'P0001' ? error.message : 'ยังยืนยันผลไม่ได้ กรุณารีเฟรชเพื่อตรวจสอบสิทธิ์',
+        );
+      await reload();
+      return data;
+    } finally {
+      wait(false);
+    }
+  };
   const assign: ScannerTools['assign'] = async (ids, settings, progress) => {
     const failed = new Map<string, string>();
     if (busy || !admin || !event) throw Error('กรุณาเลือกกิจกรรมก่อนมอบหมาย');
@@ -630,6 +664,7 @@ export default function Meets({
                     <Workspace
                       accounts={accounts}
                       faculties={faculties}
+                      assignDays={assignDays}
                       assign={assign}
                       token={token}
                       event={event}
@@ -1633,6 +1668,9 @@ function Imports({ d, run, initial }: { d: Day; run: Run; initial: string }) {
   );
 }
 function Assign({
+  days,
+  now,
+  assignDays,
   d,
   sports,
   directory,
@@ -1643,48 +1681,89 @@ function Assign({
 }: {
   d: Day;
   sports: boolean;
+  days: Day[];
+  now: number;
+  assignDays: ScannerTools['assignDays'];
   directory: Map<string, ScannerAccount>;
   faculties: ScannerTools['faculties'];
   scanners: Summary['scanners'];
   assign: ScannerTools['assign'];
   refresh: () => Promise<void>;
 }) {
+  const [selected, setSelected] = useState<string[] | null>(null);
+  const [cat, setCat] = useState(sports ? 2 : 1);
+  const [sport, setSport] = useState('');
   const [raw, setRaw] = useState('');
   const [feedback, report] = useState('');
   const [failed, setFailed] = useState(new Map<string, string>());
   const [faculty, setFaculty] = useState('');
   const [cross, setCross] = useState(false);
   const pending = useRef(false);
-  const tokens = raw.split(/[\s,;]+/).filter(Boolean);
+  const lines = raw.split(/\r?\n/);
+  const tokens = lines
+    .flatMap((line) => (directory.has(line) ? [line] : line.split(/[\s,;]+/)))
+    .filter(Boolean);
   const ids = Array.from(new Set(tokens));
-  const current = new Set(scanners.filter((x) => x.did === d.id && x.enabled).map((x) => x.actor));
+  const multi = selected !== null;
+  const chosen = multi ? days.filter((b) => selected.includes(b.id) && availableDay(b, now)) : [d];
+  const games = chosen.length
+    ? chosen[0].sports.filter((g) => chosen.every((b) => b.sports.includes(g)))
+    : [];
+  const targets = new Set(chosen.map((b) => b.id));
+  const existingByActor = new Map<string, { enabled: number; suspended: number }>();
+  for (const scanner of scanners) {
+    if (!targets.has(scanner.did)) continue;
+    const totals = existingByActor.get(scanner.actor) ?? { enabled: 0, suspended: 0 };
+    if (scanner.enabled) totals.enabled++;
+    else totals.suspended++;
+    existingByActor.set(scanner.actor, totals);
+  }
+  function resetPreview() {
+    report('');
+    setFailed(new Map());
+    setCross(false);
+  }
+  function changePeople(value: string) {
+    setRaw(value);
+    resetPreview();
+  }
+  function changeDays(value: string[] | null) {
+    setSelected(value);
+    resetPreview();
+  }
   const preview = ids.map((sid) => {
     const account = directory.get(sid);
     const club = clubScanner(account?.role);
     const problem = !account
       ? 'ไม่พบบัญชี'
-      : !club && account.role !== 'STAFF'
-        ? 'มอบหมายบัญชีนี้ไม่ได้'
-        : club && !faculty.trim() && !cross && !account.faculty?.trim()
-          ? 'กรุณาระบุคณะ'
-          : '';
-    return { sid, account, club, problem, existing: !!account && current.has(account.id) };
+      : multi && account.role === 'STUDENT'
+        ? 'บัญชีนักศึกษาให้มอบหมายแบบวันเดียว'
+        : !club && account.role !== 'STAFF'
+          ? 'มอบหมายบัญชีนี้ไม่ได้'
+          : club && !faculty.trim() && !cross && !account.faculty?.trim()
+            ? 'กรุณาระบุคณะ'
+            : '';
+    const grants = account && existingByActor.get(account.id);
+    return { sid, account, club, problem, existing: grants?.enabled || 0, suspended: grants?.suspended || 0 };
   });
   const invalid = preview.some((x) => x.problem);
-  const changed = preview.filter((x) => x.existing).length;
+  const changed = preview.reduce((sum, x) => sum + x.existing, 0);
+  const suspended = preview.reduce((sum, x) => sum + x.suspended, 0);
+  const additions = ids.length * chosen.length - changed - suspended;
+  const badSport = !!sport && !games.includes(sport);
+  const disabled =
+    invalid || !ids.length || badSport || (multi && (additions <= 0 || chosen.length !== selected.length));
   const hasClub = preview.some((x) => x.club);
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (pending.current || invalid || !ids.length) return;
+    if (pending.current || disabled) return;
     const f = new FormData(e.currentTarget);
-    const since = iso(String(f.get('since')));
-    const until = iso(String(f.get('until')));
-    if (ms(since) >= ms(until) || ms(until) <= ms(d.starts) || ms(since) >= ms(d.ends)) {
+    const since = multi ? '' : iso(String(f.get('since')));
+    const until = multi ? '' : iso(String(f.get('until')));
+    if (!multi && (ms(since) >= ms(until) || ms(until) <= ms(d.starts) || ms(since) >= ms(d.ends))) {
       report('ตรวจสอบเวลาเริ่มและสิ้นสุด ต้องอยู่ในช่วงที่เปิดสแกนอย่างน้อยบางส่วน');
       return;
     }
-    const cat = Number(f.get('cat'));
-    const sport = String(f.get('sport') || '');
     const allFaculties = hasClub && cross && !faculty.trim();
     const hasStaff = preview.some((x) => !x.club);
     const scope =
@@ -1693,10 +1772,25 @@ function Assign({
     if (
       !(await confirmAction(
         [
-          'มอบหมายผู้สแกน ' + ids.length + ' คน วันที่ ' + date(d.day) + ' หรือไม่?',
-          local(since).slice(11) + ' – ' + local(until).slice(11) + ' น. · ' + scope,
+          multi
+            ? 'ผู้สแกน ' + ids.length + ' คน · ' + chosen.length + ' วัน · เพิ่ม ' + additions + ' สิทธิ์'
+            : 'มอบหมายผู้สแกน ' + ids.length + ' คน วันที่ ' + date(d.day) + ' หรือไม่?',
+          multi
+            ? chosen.length === days.length
+              ? 'ทุกวัน ' + date(days[0].day) + ' – ' + date(days[days.length - 1].day)
+              : chosen.map((b) => date(b.day)).join(', ')
+            : '',
+          (multi
+            ? 'ตามเวลาเปิด–ปิดของแต่ละวัน'
+            : local(since).slice(11) + ' – ' + local(until).slice(11) + ' น.') +
+            ' · ' +
+            scope,
           sports ? (cat ? poolName[cat] : 'ทั้งสองกลุ่ม') + ' · ' + (sport || 'ทุกกีฬา') : '',
-          changed ? 'สิทธิ์เดิมของ ' + changed + ' คนในวันนี้จะถูกแทนที่' : '',
+          multi
+            ? 'คงสิทธิ์เดิม ' + changed + ' · ข้ามที่ระงับ ' + suspended
+            : changed + suspended
+              ? 'สิทธิ์เดิมของ ' + (changed + suspended) + ' คนในวันนี้จะถูกแทนที่'
+              : '',
         ]
           .filter(Boolean)
           .join('\n'),
@@ -1707,6 +1801,30 @@ function Assign({
     pending.current = true;
     try {
       setFailed(new Map());
+      if (multi) {
+        const result = await assignDays({
+          p_days: chosen.map((b) => b.id),
+          p_accounts: preview.map((x) => x.account!.id),
+          p_cat: cat,
+          p_sport: sport,
+          p_faculty: faculty.trim(),
+          p_cross: allFaculties,
+        });
+        setRaw('');
+        setCross(false);
+        report(
+          'บันทึก ' +
+            chosen.length +
+            ' วัน · เพิ่ม ' +
+            result.added +
+            ' สิทธิ์ · คงเดิม ' +
+            result.kept +
+            ' · ระงับอยู่ ' +
+            result.suspended,
+        );
+        await refresh();
+        return;
+      }
       const progress = (done: number) => report('กำลังบันทึก ' + done + ' / ' + ids.length + ' คน');
       progress(0);
       const errors = await assign(
@@ -1732,22 +1850,18 @@ function Assign({
   }
   return (
     <form className="ep-assign" onSubmit={submit}>
+      <ScanDays days={days} current={d} selected={selected} now={now} onChange={changeDays} />
+      <ScannerPicker directory={directory} ids={ids} onChange={changePeople} />
       <label>
-        รหัสบัญชีผู้สแกน
+        รหัสบัญชีผู้สแกน · พิมพ์หรือวางเพิ่มได้
         <textarea
           name="sid"
-          required
-          rows={2}
+          rows={Math.min(3, lines.length)}
           autoCapitalize="none"
           spellCheck={false}
-          placeholder="วางรหัสจาก Excel หรือคั่นด้วยเว้นวรรคและจุลภาค"
+          placeholder="วางรหัสจาก Excel ได้"
           value={raw}
-          onChange={(e) => {
-            setRaw(e.target.value);
-            setCross(false);
-            setFailed(new Map());
-            report('');
-          }}
+          onChange={(e) => changePeople(e.target.value)}
         />
       </label>
       <small>
@@ -1761,11 +1875,22 @@ function Assign({
             {tokens.length > ids.length && ' · ตัดรหัสซ้ำ ' + (tokens.length - ids.length) + ' รายการ'}
           </b>
           <ul aria-label="รายชื่อก่อนมอบหมาย" className="ep-assign-preview">
-            {preview.map(({ sid, account, club, problem, existing }) => (
+            {preview.map(({ sid, account, club, problem, existing, suspended }) => (
               <li key={sid}>
                 <div>
                   <b>{sid}</b> {account?.full_name}
-                  {existing && <small>มีสิทธิ์วันนี้แล้ว · จะปรับสิทธิ์เดิม</small>}
+                  {existing > 0 && (
+                    <small>
+                      {multi
+                        ? 'มีสิทธิ์แล้ว ' + existing + ' วัน · คงเดิม'
+                        : 'มีสิทธิ์วันนี้แล้ว · จะปรับสิทธิ์เดิม'}
+                    </small>
+                  )}
+                  {suspended > 0 && (
+                    <small>
+                      {multi ? 'ข้ามวันที่ระงับ ' + suspended + ' วัน' : 'เคยระงับสิทธิ์ · จะเปิดใช้งานใหม่'}
+                    </small>
+                  )}
                   {(problem || failed.get(sid)) && <strong>{problem || failed.get(sid)}</strong>}
                 </div>
                 {account && (
@@ -1781,7 +1906,15 @@ function Assign({
       <div className="fields">
         <label>
           กลุ่มที่สแกนได้
-          <select name="cat" defaultValue={sports ? '2' : '1'}>
+          <select
+            name="cat"
+            value={cat}
+            onChange={(e) => {
+              setCat(Number(e.target.value));
+              if (e.target.value === '1') setSport('');
+              report('');
+            }}
+          >
             {sports && <option value="2">นักกีฬา</option>}
             <option value="1">{sports ? 'ผู้ชม' : 'ผู้เข้าร่วม'}</option>
             {sports && <option value="0">ทั้งสองกลุ่ม</option>}
@@ -1819,27 +1952,49 @@ function Assign({
         {sports && (
           <label>
             กีฬา
-            <select name="sport">
+            <select
+              name="sport"
+              value={sport}
+              disabled={cat === 1}
+              onChange={(e) => {
+                setSport(e.target.value);
+                report('');
+              }}
+            >
               <option value="">ทุกกีฬา</option>
-              {d.sports.map((s) => (
+              {badSport && <option value={sport}>{sport} · มีไม่ครบทุกวัน</option>}
+              {games.map((s) => (
                 <option key={s}>{s}</option>
               ))}
             </select>
           </label>
         )}
-        <label>
-          เริ่ม
-          <input name="since" type="datetime-local" defaultValue={local(d.starts)} required />
-        </label>
-        <label>
-          สิ้นสุด
-          <input name="until" type="datetime-local" defaultValue={local(d.ends)} required />
-        </label>
+        {!multi && (
+          <>
+            <label>
+              เริ่ม
+              <input name="since" type="datetime-local" defaultValue={local(d.starts)} required />
+            </label>
+            <label>
+              สิ้นสุด
+              <input name="until" type="datetime-local" defaultValue={local(d.ends)} required />
+            </label>
+          </>
+        )}
       </div>
       {invalid && <p role="alert">ตรวจสอบรหัสและคณะที่แจ้งไว้ในรายชื่อก่อนมอบหมาย</p>}
+      {badSport && <p role="alert">ไม่มีกีฬานี้ครบทุกวันที่เลือก กรุณาเปลี่ยนกีฬาหรือเลือกวันใหม่</p>}
+      {multi && chosen.length !== selected.length && (
+        <p role="alert">มีวันที่ปิดรอบแล้ว กรุณาเลือกวันอีกครั้ง</p>
+      )}
+      {multi && !invalid && ids.length > 0 && (
+        <p className="ep-grant-info">
+          เพิ่ม {additions} สิทธิ์ · คงเดิม {changed} · ข้ามที่ระงับ {suspended}
+        </p>
+      )}
       {feedback && <p role="status">{feedback}</p>}
-      <button type="submit" disabled={invalid || !ids.length}>
-        มอบหมาย{ids.length ? ' ' + ids.length + ' คน' : ''} · {date(d.day)}
+      <button type="submit" disabled={disabled}>
+        มอบหมาย{ids.length ? ' ' + ids.length + ' คน' : ''} · {multi ? chosen.length + ' วัน' : date(d.day)}
       </button>
     </form>
   );
@@ -1903,7 +2058,7 @@ function MoveToTrash({ event, data, run }: { event: Meet; data: Summary; run: Ru
   );
 }
 
-function Admin({ event: e, token, run, now, accounts, faculties, assign }: Props & ScannerTools) {
+function Admin({ event: e, token, run, now, accounts, faculties, assign, assignDays }: Props & ScannerTools) {
   const directory = useMemo(() => new Map(accounts.map((a) => [a.student_id, a])), [accounts]);
   const [panel, visit] = useState('ภาพรวม');
   const sections = [
@@ -2327,6 +2482,9 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign }: Props
             key={d.id}
             d={d}
             sports={e.sports}
+            days={e.days}
+            now={now}
+            assignDays={assignDays}
             directory={directory}
             faculties={faculties}
             scanners={data.scanners}
