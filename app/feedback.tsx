@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { QrCode, ScanLine, Check, CopyCheck, LogOut, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { CalendarDays, QrCode, ScanLine, Check, CopyCheck, LogOut, X } from 'lucide-react';
 
 export function LoadingMark({ label, overlay = false }: { label: string; overlay?: boolean }) {
-  return (
+  const content = (
     <div className={overlay ? 'ep-wait-layer' : 'ep-wait-inline'} role="status">
       <div className="ep-wait-card">
         <span className="ep-wait-mark" aria-hidden="true">
@@ -16,6 +17,32 @@ export function LoadingMark({ label, overlay = false }: { label: string; overlay
           <span className="ep-wait-track" aria-hidden="true" />
         </span>
       </div>
+    </div>
+  );
+  // A transformed page or sticky panel must not clip the fixed progress layer.
+  if (!overlay) return content;
+  return typeof document === 'undefined' ? null : createPortal(content, document.body);
+}
+
+export function MeetLoading({ label = 'กำลังโหลดกิจกรรม' }: { label?: string }) {
+  return (
+    <div className="ep-meet-loading">
+      <span className="ep-loading-calendar" aria-hidden="true">
+        <CalendarDays size={24} />
+      </span>
+      <div role="status">
+        {label}
+        <div className="ep-skeleton" aria-hidden="true" />
+        <div className="ep-skeleton" aria-hidden="true" />
+      </div>
+    </div>
+  );
+}
+
+export function TicketLoading({ label }: { label: string }) {
+  return (
+    <div className="ep-ticket-loading">
+      <LoadingMark label={label} />
     </div>
   );
 }

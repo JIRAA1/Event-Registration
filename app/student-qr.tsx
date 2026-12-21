@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { EventClock } from './field-tools';
-import { LoadingMark, TicketFrame } from './feedback';
+import { TicketLoading, TicketFrame } from './feedback';
 import { QRCodeCanvas } from 'qrcode.react';
 import { getDeviceSecret } from '@/lib/device-identity';
 import { LocationAccess, useLocationAccess } from './location-access';
@@ -105,9 +105,9 @@ export function StudentQr({ session, eventId }: { session: string; eventId: stri
   }, [eventId, session, readLocation]);
 
   return (
-    <div className="my-5 text-center max-w-sm mx-auto">
+    <div className="ep-live-qr text-center max-w-sm mx-auto">
       {ticket && remaining > 0 ? (
-        <div className="space-y-4">
+        <div className="space-y-3">
           <TicketFrame out={ticket.mode === 'CHECKOUT'}>
               <QRCodeCanvas
                 value={'ARU1:' + ticket.token}
@@ -155,13 +155,13 @@ export function StudentQr({ session, eventId }: { session: string; eventId: stri
 
             {/* Micro Timer Bar */}
             <div className="rounded-2xl border border-slate-200 bg-slate-50/90 py-2.5 px-3.5 shadow-sm">
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
                 <span className="flex items-center gap-1.5 font-bold text-slate-600 text-sm">
                   <RefreshCw
                     size={12}
                     className={remaining <= 5 ? 'text-rose-500 animate-spin' : 'text-slate-500'}
                   />
-                  <span>รหัสหมุนเวียนอัตโนมัติ</span>
+                  <span>เปลี่ยน QR ใน</span>
                 </span>
                 <span className="font-mono text-xs font-black text-[#7c0a02]">
                   {remaining} วินาที
@@ -181,11 +181,11 @@ export function StudentQr({ session, eventId }: { session: string; eventId: stri
             </div>
           </div>
         </div>
+      ) : !action && (ticket || message.startsWith('กำลัง')) ? (
+        <TicketLoading label={ticket ? 'กำลังต่ออายุบัตร…' : message} />
       ) : (
         <div className="rounded-2xl bg-slate-50 px-4 py-8 border border-slate-200">
-          {!action && (ticket || message.startsWith('กำลัง'))
-            ? <LoadingMark label={ticket ? 'กำลังต่ออายุบัตร…' : message} />
-            : <p role="status" className="text-sm font-semibold text-slate-600">{message}</p>}
+          <p role="status" className="text-sm font-semibold text-slate-600">{message}</p>
           {action && (
             <button
               type="button"

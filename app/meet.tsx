@@ -1,7 +1,16 @@
 'use client';
 import { confirmAction, askText } from '@/app/action-dialog';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { LoadingMark, ScanFlash, ScanReceipt, Viewfinder, TicketFrame, type ScanKind } from './feedback';
+import {
+  LoadingMark,
+  MeetLoading,
+  ScanFlash,
+  ScanReceipt,
+  Viewfinder,
+  TicketFrame,
+  TicketLoading,
+  type ScanKind,
+} from './feedback';
 import { QRCodeCanvas } from 'qrcode.react';
 import { CalendarDays, CheckCircle2, Trophy, ScanLine, ChevronRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -386,6 +395,9 @@ export default function Meets({
       wait(false);
     }
   };
+  if (!loaded && !error && ((admin && !shortcut) || (role === 'STUDENT' && shortcut !== 'home'))) {
+    return <MeetLoading label="กำลังโหลดกิจกรรมหลายวันและกีฬา" />;
+  }
   if (role === 'CLUB' && !error && !events.some((e) => e.days.some((d) => d.scanner))) {
     return (
       <section className="meet ep-meet-list mb-5" data-role={role}>
@@ -397,7 +409,7 @@ export default function Meets({
             ยังไม่มีงานสแกนที่ได้รับมอบหมาย กรุณาแจ้งชื่อบัญชีให้แอดมินเพิ่มในวันที่ปฏิบัติงาน
           </p>
         ) : (
-          <LoadingMark label="กำลังตรวจสอบงานที่ได้รับมอบหมาย" />
+          <MeetLoading label="กำลังตรวจสอบงานที่ได้รับมอบหมาย" />
         )}
         {loaded && <button onClick={reload}>ตรวจสอบอีกครั้ง</button>}
       </section>
@@ -431,7 +443,11 @@ export default function Meets({
         .map((day) => ({ e, day })),
     );
     return (
-      <section className={shortcut === 'qr' && !list.length && !error ? 'meet ep-empty-qr' : 'meet mb-5'}>
+      <section
+        id={shortcut === 'qr' ? 'sports-tickets' : undefined}
+        data-live={shortcut === 'qr' && list.length > 0}
+        className={shortcut === 'qr' && !list.length && !error ? 'meet ep-empty-qr' : 'meet mb-5'}
+      >
         <h2>
           <Trophy size={20} /> หลายวันและกีฬา
         </h2>
@@ -1002,9 +1018,9 @@ function Card({
     };
   }, [token, event, day, gps.ready, gps.read, reload]);
   return (
-    <div className="grid justify-items-center gap-2">
-      {qr ? (
-        <QrPresentation title={title + ' · ' + date(round)}>
+    <div className="ep-meet-ticket">
+      <QrPresentation title={title} round={date(round)}>
+        {qr ? (
           <TicketFrame>
             <QRCodeCanvas
               value={'ARUM:' + qr}
@@ -1015,11 +1031,13 @@ function Card({
               aria-label="QR กิจกรรมประจำวัน"
             />
           </TicketFrame>
-        </QrPresentation>
-      ) : (
-        !err && <LoadingMark label="กำลังโหลด QR" />
-      )}
-      {(qr || err) && <p>{err || 'รอบ ' + date(round) + ' · QR เปลี่ยนอัตโนมัติ'}</p>}
+        ) : err ? (
+          <p role="alert">{err}</p>
+        ) : (
+          <TicketLoading label="กำลังโหลด QR" />
+        )}
+      </QrPresentation>
+      {!err && <small className="text-center">QR เปลี่ยนอัตโนมัติ</small>}
       <LocationAccess compact gps={gps} />
     </div>
   );
@@ -2178,7 +2196,7 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
   };
   const d = e.days.find((x) => x.id === id) || e.days[0];
   const lookup = (did: string) => e.days.find((x) => x.id === did)!;
-  if (!data || !d) return <p className={err ? undefined : 'ep-skeleton'}>{err || 'กำลังโหลด…'}</p>;
+  if (!data || !d) return err ? <p role="alert">{err}</p> : <MeetLoading label="กำลังโหลดข้อมูลรายวัน" />;
   const inScope = (x: { did: string }) => all || x.did === d.id;
   const people = data.entries
     .filter(inScope)

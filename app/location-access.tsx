@@ -102,7 +102,7 @@ export function LocationAccess({ gps, compact = false, showCardReminder = false 
             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
           </span>
           <div className="min-w-0">
-            <p className="font-bold flex items-center gap-1 truncate">
+            <p className="font-bold flex flex-wrap items-center gap-1">
               <MapPin size={13} className="text-emerald-700 flex-shrink-0" />
               <span>พิกัด GPS เชื่อมต่อแล้ว</span>
               {gps.accuracy !== null && (
@@ -118,7 +118,7 @@ export function LocationAccess({ gps, compact = false, showCardReminder = false 
           type="button"
           onClick={gps.request}
           title="รีเฟรชสัญญาณ GPS"
-          className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800 transition-colors hover:bg-emerald-200 active:scale-95"
+          className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800 transition-colors hover:bg-emerald-200 active:scale-95"
         >
           <RefreshCw size={12} />
         </button>

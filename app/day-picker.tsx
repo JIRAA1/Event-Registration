@@ -496,7 +496,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
       )}
       {note && <p role="status">{note}</p>}
       {!preview && e.accepting && (
-        <div className="save ep-save">
+        <div className="save ep-save" data-changed={rows.length > 0}>
           <b>
             <span>เลือก </span>
             {selected.length} / {e.max_days} วัน

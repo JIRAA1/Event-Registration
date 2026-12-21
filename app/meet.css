@@ -209,7 +209,7 @@
 .meet button.meet-remove:hover {
   background: #fff1f2;
 }
-.meet dialog {
+.meet dialog:not(.qr-presentation) {
   width: min(450px, calc(100vw - 24px));
   max-height: 90dvh;
   margin: auto;
@@ -219,7 +219,7 @@
   box-shadow: 0 24px 80px #0f172a40;
   overscroll-behavior: contain;
 }
-.meet dialog::backdrop {
+.meet dialog:not(.qr-presentation)::backdrop {
   background: #0f172aa8;
 }
 .meet dialog form:only-child {

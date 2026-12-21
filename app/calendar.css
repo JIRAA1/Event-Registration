@@ -211,6 +211,10 @@
   box-shadow: 0 4px 24px #47112218;
   margin-bottom: 0;
 }
+.meet .ep-picker .ep-save[data-changed='false'] {
+  position: static;
+  box-shadow: none;
+}
 .ep-save button:last-child {
   flex: auto;
 }
@@ -425,7 +429,7 @@
     border: 1px solid #e1e6ef;
     box-shadow: 0 3px 18px #11224412;
     gap: 5px;
-    margin: 14px -6px 0;
+    margin: 14px 0 0;
     padding: 8px;
     border-radius: 16px;
   }

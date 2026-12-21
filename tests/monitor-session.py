@@ -20,6 +20,8 @@ def test_monitor(browser):
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('dialog', lambda dialog: (errors.append(dialog.type), dialog.dismiss()))
     scans = []
+    sports_days, delayed = [], []
+    hold = None
     workspace = {}
     headers = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
                'access-control-allow-methods': 'POST,GET,OPTIONS'}
@@ -69,8 +71,13 @@ def test_monitor(browser):
             errors.append('delete_event called after cancel')
         if method == 'meet_api':
             student = workspace.get('user', {}).get('role') == 'STUDENT'
-            sports = [dict(id=SECOND, title='Sports', days=[])] if student else []
-            data = dict(events=sports, time='2026-12-01')
+            action = req.post_data_json.get('p_action')
+            if student and hold == action and hold:
+                delayed.append(route)
+                return
+            sports = [dict(id=SECOND, title='กีฬาภายในมหาวิทยาลัยราชภัฏพระนครศรีอยุธยา ประจำปีการศึกษา 2569',
+                           accepting=True, max_days=16, sports=True, days=sports_days)] if student else []
+            data = dict(ticket='mock-day') if action == 'qr' else dict(events=sports, time='2026-12-01T10:00:00Z')
         if method == 'issue_location_qr':
             data = dict(success=True, token='demo-ticket', ttl_ms=25000, mode='CHECKIN')
         if method == 'student_open_events':
@@ -190,6 +197,71 @@ def test_monitor(browser):
     assert 'เช็กอินสำเร็จ' in receipt.inner_text()
     page.keyboard.press('Escape')
     print('PASS station, anonymous live board, theme, mobile menu, expanded ticket and receipt')
+
+    # Two valid tickets on the same phone. Hold the daily RPC to test the loading frame.
+    sports_days.extend(dict(
+        day=f'2026-12-{i:02d}', id=str(i), sports=['ฟุตบอล'], approved=[], minutes=[0, -1],
+        threshold=30, radius=100, cap=[600, 200], years=[2], hours=1, venue='สนามกีฬามหาวิทยาลัย',
+        counts=[387, 10], overflow=[False, False], opens='2026-11-01', closes='2026-11-30',
+        edits='2026-11-30', starts=f'2026-12-{i:02d}T08:00:00Z', ends=f'2026-12-{i:02d}T17:00:00Z'
+    ) for i in range(1, 17))
+    sports_days[0]['mine'] = dict(cat=1, state='BOOKED', stamp='2026-11-20', sports=[])
+    restore('STUDENT', [FIRST])
+    nav.get_by_text('QR', exact=True).click()
+    page.locator('.qr-jump').click()
+    hold = 'qr'
+    page.locator('#sports-tickets').get_by_role('button', name='เปิด QR', exact=True).click()
+    card = page.locator('.ep-meet-ticket')
+    loading = card.locator('.ep-ticket-loading')
+    loading.wait_for()
+    for _ in range(50):
+        if delayed:
+            break
+        page.wait_for_timeout(50)
+    assert len(delayed) == 1
+    page.wait_for_timeout(250)
+    placeholder = loading.bounding_box()
+    hold = None
+    delayed.pop().fulfill(json=dict(ticket='mock-day'), headers=headers)
+    frame = card.locator('.ep-ticket-frame')
+    frame.wait_for()
+    assert abs(frame.bounding_box()['height'] - placeholder['height']) < 2
+    assert not loading.count()
+
+    def check_ticket(fullscreen=False):
+        page.wait_for_timeout(180)
+        bounds = card.locator('canvas').bounding_box()
+        width, height = page.viewport_size['width'], page.viewport_size['height']
+        assert page.evaluate('document.documentElement.scrollWidth') <= width
+        assert abs(bounds['width'] - bounds['height']) < 1 and bounds['width'] >= 175, bounds
+        assert bounds['x'] >= 0 and bounds['x'] + bounds['width'] <= width, bounds
+        top = 0 if fullscreen else page.locator('.app-header').bounding_box()['height']
+        bottom = height if fullscreen else nav.bounding_box()['y']
+        assert bounds['y'] >= top and bounds['y'] + bounds['height'] <= bottom, (bounds, top, bottom)
+        button = card.locator('.qr-resize').bounding_box()
+        assert button['x'] >= 0 and button['x'] + button['width'] <= width, button
+        if fullscreen:
+            modal = card.locator('dialog:modal').bounding_box()
+            assert modal['width'] == width and modal['height'] == height, modal
+
+    check_ticket()
+    live_canvas = card.locator('canvas').element_handle()
+    card.locator('.qr-resize').click()
+    for width, height in [(320, 568), (568, 320), (390, 844), (768, 1024)]:
+        page.set_viewport_size(dict(width=width, height=height))
+        check_ticket(True)
+    page.keyboard.press('Escape')
+    for width, height in [(768, 1024), (430, 932), (375, 812), (320, 568)]:
+        page.set_viewport_size(dict(width=width, height=height))
+        check_ticket()
+    assert live_canvas.evaluate('canvas => canvas.isConnected')
+    nav.get_by_text('กิจกรรม', exact=True).click()
+    page.locator('.meet-title').first.click()
+    save = page.locator('.ep-picker .ep-save')
+    save.wait_for()
+    assert save.evaluate("e => getComputedStyle(e).position") == 'static'
+    assert page.evaluate('document.documentElement.scrollWidth') == 320
+    print('PASS sports ticket loading, rotation, full-screen return, mobile calendar and QR clearance')
     restore('ADMIN', [], expired=True)
     page.locator('#login-id').wait_for()
     assert not monitor and not heartbeat

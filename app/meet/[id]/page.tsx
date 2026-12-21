@@ -1,5 +1,5 @@
 'use client';
-import { LoadingMark } from '@/app/feedback';
+import { LoadingMark, MeetLoading } from '@/app/feedback';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -184,7 +184,7 @@ function RegistrationForm({ id }: { id: string }) {
           <Trophy size={20} /> ARU Event Pass
         </Link>
         <FieldTools compact />
-        {info && !info.role ? (
+        {info === undefined ? null : info && !info.role ? (
           <button
             onClick={() => {
               tell('');
@@ -207,7 +207,15 @@ function RegistrationForm({ id }: { id: string }) {
       {info === null ? (
         <p>ไม่พบกิจกรรมหรือยังไม่เผยแพร่ กรุณาตรวจสอบลิงก์กับผู้จัดงาน</p>
       ) : !info ? (
-        !error && <LoadingMark label="กำลังโหลดกิจกรรม" />
+        !error && (
+          <div className={styles.loading}>
+            <MeetLoading />
+            <div className="ep-skeleton" aria-hidden="true" />
+            <div aria-hidden="true" className="grid grid-cols-7 gap-2">
+              {Array.from({ length: 14 }, (_, i) => <span key={i} className="ep-skeleton" />)}
+            </div>
+          </div>
+        )
       ) : (
         <>
           <section

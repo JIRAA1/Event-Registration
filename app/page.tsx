@@ -978,7 +978,7 @@ function EventPass() {
       {([['home','หน้าแรก',LayoutDashboard],['activities','กิจกรรม',Calendar],['qr','QR',QrCode],['codes','รหัส',Ticket],['studentStats','สรุป',Gauge]] as const).map(([key,label,Icon])=>
         <button key={key} aria-current={view===key||key==='qr'&&view==='event'?'page':undefined} onClick={()=>{setView(key);setMobileNav(false);window.scrollTo(0,0)}}><Icon size={21}/><span>{label}</span></button>)}
     </nav>}
-    <div key={view} className="page-transition mx-auto mt-6 max-w-[1440px]">
+    <div key={view} data-student-view={user?.role==='STUDENT'?view:undefined} className="page-transition mx-auto mt-6 max-w-[1440px]">
       {user?.role === 'STUDENT' && view === 'home' && (
         <header className="ep-student-heading">
           <h1>กิจกรรมของฉัน</h1>
@@ -1318,7 +1318,16 @@ function StudentWallet({mode,events,regs,select,session,year}:{session:string;ye
     if(mode==='codes'?r.status!=='COMPLETED'||!(r.passcode_eligible??year>1)||!r.passcode:event.status!=='ACTIVE'||r.status==='COMPLETED'||(r.status==='ATTENDING'&&r.checkout_closed))return [];
     return [{event,r}];
   });
-  return <section className="bento p-4 space-y-3">
+  return <section className="student-wallet bento p-4 space-y-3" data-live={mode==='qr'&&rows.length>0}>
+    {mode==='qr'&&rows.length>0&&(
+      <button type="button" className="qr-jump" aria-controls="sports-tickets" onClick={()=>{
+        const sports = document.getElementById('sports-tickets');
+        sports?.scrollIntoView({block:'start'});
+        sports?.querySelector<HTMLButtonElement>('button[aria-expanded]')?.focus({preventScroll:true});
+      }}>
+        <Trophy size={16}/>ดูบัตรหลายวันและกีฬา<ArrowDownRight size={16}/>
+      </button>
+    )}
     {!(mode==='qr'&&rows.length===1&&session)&&<h2 className="text-lg font-bold">{mode==='qr'?'บัตรเข้าร่วมกิจกรรม':'Passcode ของฉัน'}</h2>}
     {!rows.length&&<p>ยังไม่มี{mode==='qr'?'บัตรที่เปิดให้สแกน':'รหัสที่ได้รับ'}สำหรับกิจกรรมทั่วไป</p>}
     {mode==='qr'&&rows.length===1&&session&&<div className="mx-auto max-w-sm text-center">
@@ -1329,7 +1338,9 @@ function StudentWallet({mode,events,regs,select,session,year}:{session:string;ye
     </div>}
     {rows.map(({event,r})=>mode==='codes'?
       <LatestPasscode key={event.id} eventTitle={event.title} passcode={r.passcode} checkoutAt={r.checkout_at} openEvent={()=>select(event.id)}/>:
-      <button key={event.id} className="action-primary w-full" onClick={()=>select(event.id)}><QrCode/>{event.title} · {r.status==='ATTENDING'?'สแกนออก':'สแกนเข้า'}</button>)}
+      <button key={event.id} className={rows.length===1&&session?'action-secondary w-full':'action-primary w-full'} onClick={()=>select(event.id)}>
+        {rows.length===1&&session?<>ดูรายละเอียดกิจกรรม<ChevronRight size={17}/></>:<><QrCode/><span>{event.title} · {r.status==='ATTENDING'?'สแกนออก':'สแกนเข้า'}</span></>}
+      </button>)}
   </section>
 }
 function Timeline({reg,year}:{reg:Registration;year:number}){

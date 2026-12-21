@@ -48,11 +48,24 @@ body:has(.ep-decision[open]) .ep-wait-layer { visibility:hidden }
 @keyframes ep-travel { from {transform:translateX(-110%)} to {transform:translateX(245%)} }
 @keyframes ep-sweep { from {top:12%} to {top:86%} }
 
-/* Keep available tickets above an empty sports schedule on short phones. */
-@media (max-width: 767px) {
-  .page-transition:has(> .ep-empty-qr) { display:flex; flex-direction:column; gap:16px }
-  .page-transition > .ep-empty-qr { order:1 }
+/* Calendar and ticket loading states */
+.ep-meet-loading {
+  display:flex; align-items:center; gap:14px; padding:16px; min-width:0; margin-block:12px 18px;
+  border:1px solid var(--field-line); border-radius:18px; background:var(--field-surface);
+  color:var(--field-ink); font-size:14px; font-weight:600; overflow-wrap:anywhere;
 }
+.ep-loading-calendar { display:grid; place-items:center; width:52px; height:56px; flex:none; border-radius:14px; background:var(--field-alt); color:var(--field-accent) }
+.ep-meet-loading [role=status] { min-width:0; flex:1 }
+.ep-meet-loading .ep-skeleton { width:min(100%,320px); min-height:0; height:8px; margin-top:8px; padding:0 }
+.ep-meet-loading .ep-skeleton:last-child { width:min(65%,210px) }
+.ep-wait-text { min-width:0 }
+.ep-wait-layer { grid-template-columns:minmax(0,1fr); overflow:auto }
+.ep-ticket-loading {
+  aspect-ratio:1; display:grid; place-items:center; grid-template-columns:minmax(0,1fr);
+  border:1px dashed var(--field-line); background:var(--field-alt); border-radius:23px;
+}
+.ep-ticket-loading .ep-wait-card { flex-direction:column; gap:12px; text-align:center; background:transparent!important }
+.ep-ticket-loading .ep-wait-track { display:none }
 /* The symbol and its margin never move. */
 .ep-ticket-frame.qr-frame {
   --edge:#85142a; --glow:#841a2526;

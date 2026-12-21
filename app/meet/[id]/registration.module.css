@@ -5,6 +5,18 @@
   color: #222d44;
   overflow-wrap: anywhere;
 }
+.loading {
+  margin: 10px 14px;
+}
+.loading > :global(.ep-skeleton) {
+  min-height: 136px;
+  margin-bottom: 20px;
+}
+.loading span:global(.ep-skeleton) {
+  padding: 0;
+  border-radius: 10px;
+  min-height: 44px;
+}
 .wrap > header,
 .wrap > header a,
 .wrap > header button,
