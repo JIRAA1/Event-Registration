@@ -1091,7 +1091,7 @@ function StaffAccountForm({ catalog, submit }: {catalog: AcademicFaculty[]; subm
       </select>
     </label>
     {role === 'CLUB' && <p className="rounded-xl bg-teal-50 px-3 py-2 text-sm leading-5 text-teal-900">
-      ใช้ชื่อบัญชีแยกจากรหัสนักศึกษา สแกนได้เฉพาะวันที่มอบหมายใน “หลายวันและกีฬา → ผู้สแกน” และยืนยันข้าม GPS ได้เมื่อตรวจบัตรและระบุเหตุผล
+      ใช้ชื่อบัญชีแยกจากรหัสนักศึกษา สแกนได้เฉพาะวันที่มอบหมายใน “หลายวันและกีฬา → ผู้สแกน” ถ้า GPS ไม่ผ่าน ให้ตรวจบัตรแล้วกดยืนยันได้เลย
     </p>}
     <Field label="ชื่อผู้ใช้ / รหัสเจ้าหน้าที่" name="username" required maxLength={20} placeholder={role === 'CLUB' ? 'เช่น club-edu-01' : 'เช่น staff-aru-01'} />
     <Field label="ชื่อ–นามสกุล" name="full_name" required placeholder="ชื่อผู้ใช้งาน" />

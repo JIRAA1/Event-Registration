@@ -974,16 +974,27 @@ function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
         api(token, 'scan', { event: event.id, day: d.id, ticket: value.slice(5), fix: gps.read(), reason });
       let res = await send();
       if (res.confirm) {
-        const reason = await askText(
+        const details =
           (res.identity ? res.identity + '\n' : '') +
-            res.confirm +
-            (res.distance != null && !res.confirm.includes('เมตร')
-              ? ' · ห่างจากจุดสแกน ' + res.distance + ' เมตร'
-              : '') +
-            '\nตรวจบัตรนักศึกษาตัวจริงก่อนยืนยัน',
-          {
+          res.confirm +
+          (res.distance != null && !res.confirm.includes('เมตร')
+            ? ' · ห่างจากจุดสแกน ' + res.distance + ' เมตร'
+            : '');
+        let reason: string | null;
+        if (role === 'CLUB') {
+          // The server already logs the GPS failure. Only attest after an explicit card check.
+          if (!res.identity) throw Error('ไม่พบข้อมูลบนบัตร กรุณาสแกนใหม่');
+          const checked = await confirmAction(
+            details + '\nตรวจชื่อและรหัสกับบัตรนักศึกษาตัวจริง หากตรงกันให้กดยืนยัน',
+            { title: 'ตรวจบัตรนักศึกษา', accept: 'ตรวจบัตรแล้ว ยืนยัน' },
+          );
+          last.current = { value, at: Date.now() };
+          if (!checked) throw Error('ยกเลิกการสแกน');
+          reason = 'ตรวจบัตรนักศึกษาตัวจริงแล้ว ชื่อและรหัสตรงกับบัญชี';
+        } else {
+          reason = await askText(details + '\nตรวจบัตรนักศึกษาตัวจริงก่อนยืนยัน', {
             title: 'ตรวจสอบตำแหน่งก่อนสแกน',
-            accept: role === 'CLUB' ? 'ตรวจบัตรแล้ว ยืนยัน' : 'ยืนยันการสแกน',
+            accept: 'ยืนยันการสแกน',
             field: {
               label: 'เหตุผลที่ยืนยัน',
               strictMin: true,
@@ -991,9 +1002,9 @@ function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
               max: 200,
               placeholder: 'เช่น ตรวจบัตรแล้ว สัญญาณ GPS คลาดเคลื่อน',
             },
-          },
-        );
-        if (!reason || reason.trim().length < 4) throw Error('ไม่ได้ยืนยัน');
+          });
+          if (!reason || reason.trim().length < 4) throw Error('ไม่ได้ยืนยัน');
+        }
         res = await send(reason);
       }
       if (!res || (!res.error && !res.duplicate && !res.confirm && !['IN', 'DONE'].includes(res.state)))
@@ -1068,7 +1079,7 @@ function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
         {time(d.starts)} – {time(d.ends)}
       </p>
       <LocationAccess gps={gps} />
-      {role === 'CLUB' && <small>หาก GPS ไม่ผ่าน ให้ตรวจบัตรนักศึกษาตัวจริงและระบุเหตุผลก่อนยืนยัน</small>}
+      {role === 'CLUB' && <small>หาก GPS ไม่ผ่าน ให้ตรวจบัตรตัวจริงแล้วกดยืนยัน ระบบบันทึกเหตุผลให้</small>}
       <Station
         token={token}
         eventId={event.id}
