@@ -4,6 +4,8 @@ import { confirmAction, showNotice } from '@/app/action-dialog';
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { QRCodeCanvas } from 'qrcode.react';
+import RememberLogin from './remember-login';
+import { personalToken, savePersonalSession, clearPersonalSession, hasPersonalSession, sessionChanged, selectorKey } from '@/lib/personal-session';
 import { getDeviceSecret } from '@/lib/device-identity';
 import { LocationAccess, useLocationAccess } from './location-access';
 import { useSecureScan } from './scan-confirmation';
@@ -190,7 +192,7 @@ function EventPass() {
   const expireSession = useCallback((token: string) => {
     // Ignore a response belonging to a previous login.
     if (sessionStorage.getItem('aru-session-token') !== token) return;
-    sessionStorage.removeItem('aru-session-token'); sessionStorage.removeItem('aru-user-v1');
+    clearPersonalSession();
     setSessionToken(''); setUser(null); setWorkspaceReady(false); setView('home'); setModal(null);
     setLoginError('เซสชันหมดอายุหรือบัญชีนี้เข้าสู่ระบบบนเครื่องอื่นแล้ว กรุณาเข้าสู่ระบบใหม่');
   }, []);
@@ -262,13 +264,15 @@ function EventPass() {
     }
 
     // Don't mount account-specific views or start polling with a cached user and demo events.
-    const token = sessionStorage.getItem('aru-session-token') || '';
-    if (!token) return;
+    if (!hasPersonalSession()) return;
     let cancelled = false;
     const client = supabase;
     setRestoreStatus('loading');
     async function restore() {
       try {
+        const token = await personalToken();
+        if (cancelled) return;
+        if (!token) { setRestoreStatus('idle'); return; }
         const { data, error } = await client.rpc('load_workspace', { p_session_token: token });
         if (cancelled) return;
         if (sessionStorage.getItem('aru-session-token') !== token) {
@@ -291,6 +295,22 @@ function EventPass() {
     void restore();
     return () => { cancelled = true; };
   }, [expireSession, openWorkspace]);
+
+  useEffect(() => {
+    if (!sessionToken) return;
+    function checkSession() {
+      if (sessionChanged()) window.location.reload();
+    }
+    function onStorage(event: StorageEvent) {
+      if (!event.key || event.key === selectorKey) checkSession();
+    }
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('pageshow', checkSession);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('pageshow', checkSession);
+    };
+  }, [sessionToken]);
   useEffect(() => {
     if (isSupabaseConfigured) return;
     try { localStorage.setItem(storeKey, JSON.stringify(store)); } catch { }
@@ -407,17 +427,21 @@ function EventPass() {
       const credentials = { p_student_id: studentId, p_password: password, p_device: device };
       const login = await supabase.rpc('login_workspace', credentials);
       const { data, error } = login.error?.code === 'PGRST202' ? await supabase.rpc('login_device', credentials) : login;
-      setSaving(false);
-      if (error || !data?.success) { setLoginError(data?.message || error?.message || 'เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบเครือข่ายแล้วลองอีกครั้ง'); return; }
+      if (error || !data?.success) { setSaving(false); setLoginError(data?.message || error?.message || 'เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบเครือข่ายแล้วลองอีกครั้ง'); return; }
       const token = String(data.session_token || '');
       const { data: workspace, error: workspaceError } = data.workspace
         ? { data: data.workspace, error: null }
         : await supabase.rpc('load_workspace', { p_session_token: token });
       if (workspaceError || !workspace?.success || !token || !(workspace.user || data.user)) {
-        setToast(workspace?.message || 'โหลดข้อมูลบัญชีไม่สำเร็จ');
+        setSaving(false); setToast(workspace?.message || 'โหลดข้อมูลบัญชีไม่สำเร็จ');
         return;
       }
+      const remember = (document.querySelector('#login-card input[name=remember]') as HTMLInputElement | null)?.checked === true;
+      const saved = await savePersonalSession(token, remember);
+      setSaving(false);
+      if (sessionChanged() || sessionStorage.getItem('aru-session-token') !== token) { window.location.reload(); return; }
       openWorkspace(token, { ...data.user, ...workspace.user }, workspace);
+      if (!saved) setToast('เข้าใช้งานได้ในแท็บนี้ แต่จำการเข้าสู่ระบบไม่ได้');
       return;
     }
     const picked = demoUser; sessionStorage.removeItem('aru-session-token'); setSessionToken('');
@@ -430,7 +454,7 @@ function EventPass() {
     } else if (!isSupabaseConfigured && user?.role === 'STUDENT' && studentRegs.some(reg => reg.status === 'ATTENDING')) {
       setToast('ต้องรอเจ้าหน้าที่เช็กเอาต์ก่อนจึงจะออกจากระบบได้'); return;
     }
-    setWorkspaceReady(false); setUser(null); sessionStorage.removeItem('aru-user-v1'); sessionStorage.removeItem('aru-session-token'); localStorage.removeItem('aru-user-v1'); setSessionToken(''); setView('home'); setScannerOn(false); void stopScanner();
+    setWorkspaceReady(false); setUser(null); clearPersonalSession(); localStorage.removeItem('aru-user-v1'); setSessionToken(''); setView('home'); setScannerOn(false); void stopScanner();
   }
   function save(next: Store) { setStore(next) }
   async function scanPayload(raw: string) {
@@ -1195,6 +1219,7 @@ function Landing({ enterAs, saving, loginError }: { enterAs: () => void; saving:
       <form className="mt-7 space-y-5" onSubmit={event => { event.preventDefault(); if (!saving) enterAs(); }}>
         <Field label="รหัสนักศึกษา / ชื่อผู้ใช้งาน" name="login-id" id="login-id" autoComplete="username" required={isSupabaseConfigured} placeholder="กรอกรหัสนักศึกษาหรือชื่อผู้ใช้" />
         <Field label="รหัสผ่าน" name="login-password" id="login-password" autoComplete="current-password" enterKeyHint="go" required={isSupabaseConfigured} type="password" placeholder="กรอกรหัสผ่านของคุณ" />
+        {isSupabaseConfigured && <RememberLogin />}
         {loginError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{loginError}</p>}
         <button disabled={saving} className="login-action flex min-h-14 w-full items-center justify-center gap-3 rounded-xl px-5 py-4 text-base font-bold text-white disabled:opacity-60">{saving ? <Loader2 size={20} className="animate-spin" /> : <Lock size={20} />} {saving ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}</button>
       </form>

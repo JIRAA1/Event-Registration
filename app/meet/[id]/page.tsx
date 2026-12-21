@@ -5,6 +5,8 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { CalendarDays, MapPin, Clock3, Trophy, LogIn } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import RememberLogin from '@/app/remember-login';
+import {personalToken,savePersonalSession} from '@/lib/personal-session';
 import { getDeviceSecret } from '@/lib/device-identity';
 import { bannerBackground } from '@/lib/event-banner';
 import { Booking, api, type Meet } from '../../meet';
@@ -80,7 +82,7 @@ function RegistrationForm({ id }: { id: string }) {
         return;
       }
       if (!supabase) throw Error('เชื่อมต่อระบบไม่ได้');
-      const key = sessionStorage.getItem('aru-session-token') || '';
+      const key = await personalToken();
       const { data, error } = await supabase.rpc('meet_registration_info', {
         p_event: id,
         p_token: key || null,
@@ -144,7 +146,7 @@ function RegistrationForm({ id }: { id: string }) {
       });
       if (error || !data?.success || !data.session_token)
         throw Error(data?.message || 'เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบรหัสนักศึกษาและรหัสผ่าน');
-      sessionStorage.setItem('aru-session-token', data.session_token);
+      await savePersonalSession(data.session_token, form.has('remember'));
       sessionStorage.setItem('aru-user-v1', JSON.stringify(data.user));
       dialog.current?.close();
       await reload();
@@ -295,6 +297,7 @@ function RegistrationForm({ id }: { id: string }) {
                   <input name="password" type="password" autoComplete="current-password" required />
                 </label>
                 {busy && logging && <LoadingMark label="กำลังตรวจสอบบัญชี" />}
+                <RememberLogin />
                 <button disabled={busy}>{busy ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}</button>
                 <small>ใช้บัญชี ARU Event Pass หากยังไม่มีบัญชี กรุณาติดต่อผู้จัดกิจกรรม</small>
                 {message && <p role="alert">{message}</p>}

@@ -2,6 +2,8 @@
 import { LoadingMark } from '@/app/feedback';
 import { confirmAction } from '@/app/action-dialog';
 import {AdmissionCount,useRegistrationInfo} from './admission-count';
+import RememberLogin from '@/app/remember-login';
+import {personalToken,savePersonalSession} from '@/lib/personal-session';
 import {getDeviceSecret} from '@/lib/device-identity';
 
 import {useEffect,useRef,useState} from 'react';
@@ -45,9 +47,9 @@ export function RegistrationForm({eventId,station,onExit,correctionId}:{eventId:
     setOrigin((process.env.NEXT_PUBLIC_NATIVE_PUBLIC_SITE || window.location.origin));
     const saved=sessionStorage.getItem(storageKey);
     if(correctionId){
-      signupRpc<{profile:ApplicationProfile;note:string}>('registration_correction',{
-        p_token:sessionStorage.getItem('aru-session-token'),p_event:eventId,p_id:correctionId
-      }).then(({profile,note})=>{
+      personalToken().then(p_token=>signupRpc<{profile:ApplicationProfile;note:string}>('registration_correction',{
+        p_token,p_event:eventId,p_id:correctionId
+      })).then(({profile,note})=>{
         if(!active)return;
         setInitial(profile);setStudentNumber(profile.student_id);setFaculty(profile.faculty);
         setCorrectionNote(note);setEdit(true);
@@ -162,7 +164,7 @@ export function RegistrationForm({eventId,station,onExit,correctionId}:{eventId:
       });
       if(!data.success)throw new Error(data.message||'กรุณาใช้บัญชีนักศึกษา');
       sessionStorage.setItem('aru-join-feedback',data.pending?'รอยืนยันเข้าร่วมกิจกรรม':data.already?'คุณลงทะเบียนกิจกรรมนี้แล้ว':'ลงทะเบียนเข้าร่วมกิจกรรมแล้ว');
-      sessionStorage.setItem('aru-user-v1',JSON.stringify(data.user));sessionStorage.setItem('aru-session-token',data.session_token);
+      sessionStorage.setItem('aru-user-v1',JSON.stringify(data.user));await savePersonalSession(data.session_token,values.has('remember'));
       window.location.assign(loginUrl);return;
     }
     const profile:ApplicationProfile={student_id:studentId,prefix:get('prefix'),full_name:get('full_name'),class_group:get('class_group'),faculty,major:get('major'),
@@ -228,6 +230,7 @@ export function RegistrationForm({eventId,station,onExit,correctionId}:{eventId:
           : method==='pending' ? <p role="status">มีใบสมัครรอยืนยันสำหรับกิจกรรมนี้แล้ว กรุณากลับไปยังหน้าที่ส่งใบสมัครหรือติดต่อแอดมิน</p>
           : method==='existing' ? <>
             <label className="block text-sm">รหัสผ่าน<PasswordInput name="password" required className={input} autoComplete="current-password"/></label><p className="text-sm text-slate-600">รหัสผ่านเริ่มต้นของนักศึกษาคือวันเดือนปีเกิด พ.ศ. 8 หลัก เช่น 22062549 หากเปลี่ยนแล้วให้ใช้รหัสผ่านปัจจุบัน</p>
+            <RememberLogin />
           </>:<div className={styles.profile}>
             <label className="block text-sm">คำนำหน้า<select name="prefix" required defaultValue={initial?.prefix||''} className={input}>
               <option value="">เลือกคำนำหน้า</option><option>นาย</option><option>นางสาว</option></select></label>

@@ -5,6 +5,7 @@ import {useEffect,useState} from 'react';
 import {PasswordInput} from '../password-input';
 import {LoginHelp} from '../register/registration-admin';
 import BrowserGate from '../browser-gate';
+import {personalToken,clearPersonalSession,hasPersonalSession,markSharedBrowser} from '@/lib/personal-session';
 import {KioskCheckin} from './checkin';
 import {RegistrationFrame} from '../register/registration-frame';
 import {signupRpc,errorText,type Station} from '@/lib/event-registration';
@@ -15,21 +16,21 @@ function StationLogin(){
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   useEffect(()=>{
-    if(sessionStorage.getItem('aru-session-token'))return;
+    if(hasPersonalSession())return;
     try{setStation(JSON.parse(sessionStorage.getItem('aru-station')||'null'));}catch{sessionStorage.removeItem('aru-station');}
   },[]);
   async function login(form:HTMLFormElement){
     setBusy(true);setError('');
     const f=new FormData(form);
     try{
-      const personalToken=sessionStorage.getItem('aru-session-token');
-      if(personalToken){
-        const result=await signupRpc<{success:boolean;message?:string}>('logout_event_session',{p_session_token:personalToken});
+      const current=await personalToken();
+      if(current){
+        const result=await signupRpc<{success:boolean;message?:string}>('logout_event_session',{p_session_token:current});
         if(!result.success)throw new Error(result.message||'กรุณาออกจากบัญชีส่วนตัวก่อนเปิดเครื่องหน้างาน');
-        sessionStorage.removeItem('aru-session-token');
-        sessionStorage.removeItem('aru-user-v1');
+        clearPersonalSession();
       }
       const data=await signupRpc<Station>('registration_station_login',{p_username:f.get('username'),p_password:f.get('password')});
+      markSharedBrowser();
       localStorage.removeItem('aru-event-demo-v1');
       sessionStorage.setItem('aru-station',JSON.stringify(data));setStation(data);
     }catch(e){setError(errorText(e));}finally{setBusy(false);}

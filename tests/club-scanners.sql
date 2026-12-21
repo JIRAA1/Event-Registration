@@ -8,7 +8,8 @@ declare
   admin_token text:=gen_random_uuid()::text; tok text; student_tok text;
   admin_id uuid; club uuid; student uuid; ev uuid; ev2 uuid; did uuid; sid uuid; ticket uuid;
   fac text; major_name text; denied boolean; op text;
-  days16 uuid[]; staff_id uuid; festival uuid;
+  days16 uuid[]; staff_id uuid; festival uuid; grants jsonb;
+  before_day meet.days; extra jsonb;
 begin
   if current_user <> 'lab' or exists(select from public.users where role='STUDENT') then
     raise exception 'Use an empty, isolated lab';
@@ -70,6 +71,35 @@ begin
   select id into strict sid from app_sessions where user_id=student and token_hash=encode(digest(student_tok,'sha256'),'hex');
   insert into meet.entries(did,uid,cat,sports,state) values(did,student,2,array['บอล'],'BOOKED');
   fix:=jsonb_build_object('lat',14.35,'lon',100.56,'accuracy',5,'timestamp',extract(epoch from clock_timestamp())*1000);
+  -- Put now just outside the regular hours without crossing Bangkok midnight.
+  select * into before_day from meet.days where id=did;
+  op:=case when localtime<time '12:00' then 'early' else 'late' end;
+  update meet.days set
+    starts=case when op='early' then now()+interval '15 minutes' else starts end,
+    ends=case when op='late' then now()-interval '15 minutes' else ends end,
+    edits=current_date-interval '3 hours',closes=current_date-interval '2 hours' where id=did;
+  update meet.assignments a set since=b.starts,until_at=b.ends from meet.days b where b.id=a.did and a.did=before_day.id and a.actor=club;
+  extra:=jsonb_build_object('event',ev,'day',did,'role','CLUB','side',op,'minutes',30,'previous',0);
+  denied:=false;
+  begin perform meet_api(student_tok,'qr',jsonb_build_object('event',ev,'day',did,'device',repeat('b',64)));
+  exception when raise_exception then denied:=true; end;
+  assert denied;
+  denied:=false;
+  begin perform meet_api(tok,'scan_hours',extra);
+  exception when raise_exception then denied:=true; end;
+  assert denied;
+  perform meet_api(admin_token,'scan_hours',extra);
+  assert (select meet.on_shift(b,a,'CLUB',clock_timestamp()) and not meet.on_shift(b,a,'STAFF',clock_timestamp())
+    from meet.days b join meet.assignments a on b.id=a.did where b.id=before_day.id and a.actor=club);
+  result:=meet_api(student_tok,'qr',jsonb_build_object('event',ev,'day',did,'device',repeat('b',64),'fix',fix));
+  assert result->>'ticket' is not null;
+  result:=meet_api(tok,'scan',jsonb_build_object('event',ev,'day',did,'ticket',gen_random_uuid()));
+  assert result::text like '%QR ไม่ตรง%',result::text;
+  perform meet_api(admin_token,'scan_hours',extra||'{"previous":30,"minutes":0}'::jsonb);
+  assert (select not meet.on_shift(b,a,'CLUB',clock_timestamp()) from meet.days b join meet.assignments a on b.id=a.did
+    where b.id=before_day.id and a.actor=club);
+  update meet.days set starts=before_day.starts,ends=before_day.ends,edits=before_day.edits,closes=before_day.closes where id=before_day.id;
+  update meet.assignments a set since=now()-interval '1 hour',until_at=now()+interval '1 hour' where a.did=before_day.id and a.actor=club;
   ticket:=(meet_api(student_tok,'qr',jsonb_build_object('event',ev,'day',did,'device',repeat('b',64),'fix',fix))->>'ticket')::uuid;
   payload:=jsonb_build_object('event',ev,'day',did,'ticket',ticket);
   -- An ordinary student assigned to scan remains unable to override GPS.
@@ -184,6 +214,57 @@ begin
   assert result='{"added":0,"kept":15,"suspended":1}'::jsonb,result::text;
   assert (select count(*) from meet.assignments a where a.did=any(days16) and a.actor=club and a.enabled and a.cat=2 and a.faculty=fac)=15;
   assert (select count(*) from meet.log l where l.eid=festival and action='assign')=33;
+
+  -- Bulk revocation accepts only the exact active CLUB grants from this event.
+  perform meet_api(admin_token,'assign',jsonb_build_object('event',festival,'day',days16[3],'sid','club-test',
+    'cat',2,'since',current_date,'until',current_date+20));
+  extra:=jsonb_build_object('event',festival,'day',days16[1],'role','STAFF','side','late','minutes',45,'previous',0);
+  perform meet_api(admin_token,'scan_hours',extra);
+  assert (select meet.scan_edge(b,'STAFF','late')=b.ends+interval '45 minutes'
+    and meet.scan_edge(b,'CLUB','late')=b.ends from meet.days b where b.id=days16[1]);
+  denied:=false;
+  begin perform meet_api(admin_token,'scan_hours',extra);
+  exception when raise_exception then denied:=true; end;
+  assert denied;
+  select to_jsonb(b) into result from meet.days b where id=days16[1];
+  perform meet_api(admin_token,'settings',jsonb_build_object('event',festival,'published',true,'days',jsonb_build_array(result)));
+  assert (select (scan_extra->>'STAFF_late')::int=45 from meet.days where id=days16[1]);
+  perform meet_api(admin_token,'settings',jsonb_build_object('event',festival,'published',true,
+    'days',jsonb_build_array(result||'{"closed":true}'::jsonb)));
+  assert (select closed and scan_extra='{}'::jsonb from meet.days where id=days16[1]);
+  denied:=false;
+  begin perform meet_api(admin_token,'scan_hours',extra);
+  exception when raise_exception then denied:=true; end;
+  assert denied;
+  select jsonb_agg(jsonb_build_object('did',a.did,'actor',a.actor)) into grants
+    from meet.assignments a where a.did=any(days16) and a.actor=club and a.enabled;
+  assert jsonb_array_length(grants)=16;
+  denied:=false;
+  begin perform meet_revoke_club_days(tok,festival,grants);
+  exception when raise_exception then denied:=true; end;
+  assert denied;
+  denied:=false;
+  begin perform meet_revoke_club_days(admin_token,festival,grants||jsonb_build_object('did',days16[1],'actor',staff_id));
+  exception when raise_exception then denied:=true; end;
+  assert denied;
+  denied:=false;
+  begin perform meet_revoke_club_days(admin_token,ev,grants);
+  exception when raise_exception then denied:=true; end;
+  assert denied;
+  denied:=false;
+  begin perform meet_revoke_club_days(admin_token,festival,grants||grants);
+  exception when raise_exception then denied:=true; end;
+  assert denied;
+  assert (select count(*) from meet.assignments a where a.did=any(days16) and a.enabled)=32;
+  result:=meet_revoke_club_days(admin_token,festival,grants);
+  assert result='{"revoked":16}'::jsonb;
+  assert (select count(*) from meet.assignments a where a.did=any(days16) and not a.enabled and a.actor=club)=16;
+  assert (select count(*) from meet.assignments a where a.did=any(days16) and a.enabled and a.actor=staff_id)=16;
+  assert (select count(*) from meet.log l where l.eid=festival and action='assign')=50;
+  denied:=false;
+  begin perform meet_revoke_club_days(admin_token,festival,grants);
+  exception when raise_exception then denied:=true; end;
+  assert denied;
 end $test$;
 rollback;
 select 'club scanner tests passed';

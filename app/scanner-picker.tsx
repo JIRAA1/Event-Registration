@@ -9,7 +9,14 @@ export type ScannerAccount = {
   role: string;
   faculty: string;
 };
-export type ScanDay = { id: string; day: string; starts: string; ends: string; closed: boolean };
+export type ScanDay = {
+  id: string;
+  day: string;
+  starts: string;
+  ends: string;
+  closed: boolean;
+  scan_end?: string;
+};
 
 const dateLabel = new Intl.DateTimeFormat('th-TH', {
   day: 'numeric',
@@ -22,30 +29,33 @@ const timeLabel = new Intl.DateTimeFormat('th-TH', {
   minute: '2-digit',
   timeZone: 'Asia/Bangkok',
 });
-export const availableDay = (d: ScanDay, now: number) => !d.closed && Date.parse(d.ends) > now;
+export const availableDay = (d: ScanDay, now: number) => !d.closed && Date.parse(d.scan_end || d.ends) > now;
 
 export function ScanDays({
   days,
   current,
+  revoke = false,
   selected,
   now,
   onChange,
 }: {
   days: ScanDay[];
   current: ScanDay;
+  revoke?: boolean;
   selected: string[] | null;
   now: number;
   onChange: (days: string[] | null) => void;
 }) {
   if (days.length < 2) return null;
-  const available = days.filter((day) => availableDay(day, now));
+  const available = revoke ? days : days.filter((day) => availableDay(day, now));
   const all = available.map((day) => day.id);
   const picked = new Set(selected);
   const total = all.filter((id) => picked.has(id)).length;
+  const label = revoke ? 'วันที่ถอนสิทธิ์' : 'วันที่มอบหมาย';
   return (
-    <section className="ep-grant-box" aria-label="วันที่มอบหมาย">
+    <section className="ep-grant-box" aria-label={label}>
       <div className="ep-grant-heading">
-        <CalendarDays size={17} /> วันที่มอบหมาย
+        <CalendarDays size={17} /> {label}
       </div>
       <div className="ep-grant-modes">
         <button type="button" aria-pressed={selected === null} onClick={() => onChange(null)}>
@@ -72,7 +82,7 @@ export function ScanDays({
           </div>
           <div className="ep-grant-days">
             {days.map((day) => {
-              const available = availableDay(day, now);
+              const available = revoke || availableDay(day, now);
               return (
                 <label key={day.id} data-picked={available && picked.has(day.id)} data-disabled={!available}>
                   <input
@@ -97,7 +107,11 @@ export function ScanDays({
               );
             })}
           </div>
-          <small>ใช้เวลาเปิด–ปิดสแกนของแต่ละวัน เอาเครื่องหมายออกในวันที่ไม่มาปฏิบัติงานได้</small>
+          <small>
+            {revoke
+              ? 'เอาเครื่องหมายออกในวันที่ต้องการเก็บสิทธิ์ไว้'
+              : 'ใช้เวลาเปิด–ปิดสแกนของแต่ละวัน เอาเครื่องหมายออกในวันที่ไม่มาปฏิบัติงานได้'}
+          </small>
         </>
       )}
     </section>
@@ -106,12 +120,14 @@ export function ScanDays({
 
 export function ScannerPicker({
   directory,
+  grantCounts,
   ids,
   onChange,
 }: {
   directory: Map<string, ScannerAccount>;
+  grantCounts?: Map<string, number>;
   ids: string[];
-  onChange: (value: string) => void;
+  onChange: (value: string[]) => void;
 }) {
   const [query, search] = useState('');
   const [role, filter] = useState('');
@@ -134,12 +150,12 @@ export function ScannerPicker({
       <div className="ep-grant-heading">
         <Users size={17} /> บัญชีผู้สแกน <span className="ep-grant-total">{ids.length} คน</span>
         {!!ids.length && (
-          <button type="button" className="ep-grant-reset light" onClick={() => onChange('')}>
+          <button type="button" className="ep-grant-reset light" onClick={() => onChange([])}>
             ล้างรายชื่อ
           </button>
         )}
       </div>
-      <div className="ep-grant-filter">
+      <div className="ep-grant-filter" data-club-only={!!grantCounts}>
         <label>
           <Search size={16} />
           <input
@@ -153,11 +169,13 @@ export function ScannerPicker({
             onChange={(e) => search(e.target.value)}
           />
         </label>
-        <select aria-label="ประเภทสตาฟ" value={role} onChange={(e) => filter(e.target.value)}>
-          <option value="">สตาฟทั้งหมด</option>
-          <option value="CLUB">สตาฟสโมสร</option>
-          <option value="STAFF">ส่วนกลาง</option>
-        </select>
+        {!grantCounts && (
+          <select aria-label="ประเภทสตาฟ" value={role} onChange={(e) => filter(e.target.value)}>
+            <option value="">สตาฟทั้งหมด</option>
+            <option value="CLUB">สตาฟสโมสร</option>
+            <option value="STAFF">ส่วนกลาง</option>
+          </select>
+        )}
       </div>
       <div className="ep-grant-accounts">
         {visible.map((a) => (
@@ -166,12 +184,9 @@ export function ScannerPicker({
               type="checkbox"
               value={a.student_id}
               checked={selected.has(a.student_id)}
+              disabled={!!grantCounts && !grantCounts.get(a.id) && !selected.has(a.student_id)}
               onChange={(e) =>
-                onChange(
-                  (e.target.checked ? [...ids, a.student_id] : ids.filter((id) => id !== a.student_id)).join(
-                    '\n',
-                  ),
-                )
+                onChange(e.target.checked ? [...ids, a.student_id] : ids.filter((id) => id !== a.student_id))
               }
             />
             <span>
@@ -182,7 +197,7 @@ export function ScannerPicker({
               </small>
             </span>
             <span className="ep-scanner-role" data-club={a.role === 'CLUB'}>
-              {a.role === 'CLUB' ? 'สโมสร' : 'ส่วนกลาง'}
+              {grantCounts ? (grantCounts.get(a.id) || 0) + ' วัน' : a.role === 'CLUB' ? 'สโมสร' : 'ส่วนกลาง'}
             </span>
           </label>
         ))}

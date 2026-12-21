@@ -12,6 +12,8 @@ import type { Html5Qrcode } from 'html5-qrcode';
 import { MobileSection } from './mobile-section';
 import { MeetShare } from './meet-share';
 import { DayPicker } from './day-picker';
+import { ScanHours } from './scan-hours';
+import { RevokeClub } from './revoke-club';
 import { ScanDays, ScannerPicker, availableDay, type ScannerAccount } from './scanner-picker';
 import { bannerBackground, bannerWarning } from '@/lib/event-banner';
 import './meet.css';
@@ -71,6 +73,9 @@ type Day = {
   starts: string;
   ends: string;
   counts: number[];
+  scan_start?: string;
+  scan_end?: string;
+  scan_extra?: Record<string, number | boolean>;
   scanner: boolean;
   approved: string[];
   mine?: Entry;
@@ -140,7 +145,7 @@ const split = (s: string) =>
     .split(/[,\n]/)
     .map((v) => v.trim())
     .filter(Boolean);
-const closed = (d: Day, now: number) => d.closed || now >= ms(d.ends);
+const closed = (d: Day, now: number) => d.closed || now >= ms(d.scan_end || d.ends);
 const states: Record<string, string> = {
   BOOKED: 'ลงทะเบียนแล้ว',
   PENDING: 'รอรับรองนักกีฬา',
@@ -267,7 +272,7 @@ export default function Meets({
           event: e.title + ' · ' + date(d.day),
           state: d.mine!.state,
           at: d.mine!.finished || d.mine!.arrived,
-          ends: d.ends,
+          ends: d.scan_end || d.ends,
           single: d.minutes[d.mine!.cat - 1] === -1,
         })),
     ),
@@ -400,17 +405,19 @@ export default function Meets({
         ? events
             .flatMap((e) =>
               e.days
-                .filter((d) => d.mine?.state === 'BOOKED' && !d.closed && now < ms(d.starts))
+                .filter((d) => d.mine?.state === 'BOOKED' && !d.closed && now < ms(d.scan_start || d.starts))
                 .map((day) => ({ e, day })),
             )
-            .sort((a, b) => ms(a.day.starts) - ms(b.day.starts))[0]
+            .sort((a, b) => ms(a.day.scan_start || a.day.starts) - ms(b.day.scan_start || b.day.starts))[0]
         : undefined;
     const list = events.flatMap((e) =>
       e.days
         .filter((d) =>
           shortcut === 'codes'
             ? d.mine?.code
-            : !closed(d, now) && now >= ms(d.starts) && ['BOOKED', 'IN'].includes(d.mine?.state || ''),
+            : !closed(d, now) &&
+              now >= ms(d.scan_start || d.starts) &&
+              ['BOOKED', 'IN'].includes(d.mine?.state || ''),
         )
         .map((day) => ({ e, day })),
     );
@@ -425,7 +432,12 @@ export default function Meets({
             <h3>
               {next.e.title} · {date(next.day.day)}
             </h3>
-            <Countdown offset={offset} refresh={reload} starts={next.day.starts} ends={next.day.ends} />
+            <Countdown
+              offset={offset}
+              refresh={reload}
+              starts={next.day.scan_start || next.day.starts}
+              ends={next.day.scan_end || next.day.ends}
+            />
           </article>
         )}
         {!list.length && !next && (
@@ -441,7 +453,12 @@ export default function Meets({
               <Code value={day.mine!.code!} />
             ) : (
               <>
-                <Countdown offset={offset} refresh={reload} starts={day.starts} ends={day.ends} />
+                <Countdown
+                  offset={offset}
+                  refresh={reload}
+                  starts={day.scan_start || day.starts}
+                  ends={day.scan_end || day.ends}
+                />
                 <button aria-expanded={id === day.id} onClick={() => select(id === day.id ? '' : day.id)}>
                   <ScanLine size={17} />
                   {id === day.id ? 'ปิดบัตร' : 'เปิด QR'}
@@ -615,12 +632,14 @@ export default function Meets({
                       const alerts = [
                         r.state === 'BOOKED' && b === today
                           ? 'วันนี้มีนัด · ' + b.venue
-                          : r.state === 'BOOKED' && ms(b.starts) > now && ms(b.starts) - now < 86400000
+                          : r.state === 'BOOKED' &&
+                              ms(b.scan_start || b.starts) > now &&
+                              ms(b.scan_start || b.starts) - now < 86400000
                             ? 'ใกล้ถึงวันเข้าร่วม'
                             : '',
                         ms(b.updated) > ms(r.stamp) ? 'กำหนดการมีการเปลี่ยนแปลง ตรวจสอบเวลาอีกครั้ง' : '',
                         due > 0 && due < 86400000 ? 'แก้ไขได้ถึง ' + time(b.edits) : '',
-                        r.state === 'IN' ? 'ปิดสแกนออก ' + time(b.ends) : '',
+                        r.state === 'IN' ? 'ปิดสแกนออก ' + time(b.scan_end || b.ends) : '',
                       ].filter(Boolean);
                       return alerts.length ? (
                         <p key={b.id} className="rounded-lg bg-amber-50 p-2">
@@ -632,7 +651,7 @@ export default function Meets({
                     today?.mine &&
                     ['BOOKED', 'IN'].includes(today.mine.state) &&
                     !closed(today, now) &&
-                    now >= ms(today.starts) && (
+                    now >= ms(today.scan_start || today.starts) && (
                       <>
                         <button
                           className="w-full mt-2"
@@ -783,7 +802,8 @@ export function Booking({
           const d = e?.days.find((b) => b.day === day.day);
           if (!d || !e) return null;
           const r = d.mine;
-          const scan = !closed(d, now) && now >= ms(d.starts) && r && ['BOOKED', 'IN'].includes(r.state);
+          const scan =
+            !closed(d, now) && now >= ms(d.scan_start || d.starts) && r && ['BOOKED', 'IN'].includes(r.state);
           return (
             <>
               <small>
@@ -808,8 +828,8 @@ export function Booking({
                 <Countdown
                   offset={offset}
                   refresh={reload}
-                  starts={d.starts}
-                  ends={d.ends}
+                  starts={d.scan_start || d.starts}
+                  ends={d.scan_end || d.ends}
                   closed={d.closed}
                 />
               )}
@@ -1101,7 +1121,10 @@ function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
       if (c?.isScanning) void c.stop().catch(() => {});
     };
   }, [on, front]);
-  const unavailable = closed(d, now) || now < ms(d.starts);
+  const extended = role === 'CLUB' || role === 'STAFF';
+  const starts = (extended && d.scan_start) || d.starts;
+  const ends = (extended && d.scan_end) || d.ends;
+  const unavailable = d.closed || now >= ms(ends) || now < ms(starts);
   useEffect(() => {
     if (unavailable) toggle(false);
   }, [unavailable]);
@@ -1111,7 +1134,10 @@ function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
         {clubScanner(role) ? 'สโมสรนักศึกษา · สแกนเท่านั้น' : 'สตาฟส่วนกลาง'} · {d.venue}
       </h3>
       <p>
-        {time(d.starts)} – {time(d.ends)}
+        {time(starts)} – {time(ends)}
+        {(ms(starts) !== ms(d.starts) || ms(ends) !== ms(d.ends)) && (
+          <small>แอดมินขยายเวลาสแกนสำหรับกลุ่มของคุณแล้ว</small>
+        )}
       </p>
       <LocationAccess gps={gps} />
       {role === 'CLUB' && <small>หาก GPS ไม่ผ่าน ให้ตรวจบัตรตัวจริงแล้วกดยืนยัน ระบบบันทึกเหตุผลให้</small>}
@@ -1851,7 +1877,7 @@ function Assign({
   return (
     <form className="ep-assign" onSubmit={submit}>
       <ScanDays days={days} current={d} selected={selected} now={now} onChange={changeDays} />
-      <ScannerPicker directory={directory} ids={ids} onChange={changePeople} />
+      <ScannerPicker directory={directory} ids={ids} onChange={(values) => changePeople(values.join('\n'))} />
       <label>
         รหัสบัญชีผู้สแกน · พิมพ์หรือวางเพิ่มได้
         <textarea
@@ -2061,6 +2087,7 @@ function MoveToTrash({ event, data, run }: { event: Meet; data: Summary; run: Ru
 function Admin({ event: e, token, run, now, accounts, faculties, assign, assignDays }: Props & ScannerTools) {
   const directory = useMemo(() => new Map(accounts.map((a) => [a.student_id, a])), [accounts]);
   const [panel, visit] = useState('ภาพรวม');
+  const [revoking, setRevoking] = useState(false);
   const sections = [
     ['ภาพรวม', Activity],
     ['ตารางกิจกรรม', CalendarPlus],
@@ -2476,21 +2503,44 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
             <button>บันทึกวันที่ {date(d.day)}</button>
           </form>
         </details>
+        {panel === 'ผู้สแกน' && <ScanHours day={d} now={now} save={(params) => act('scan_hours', params)} />}
         <details open hidden={panel !== 'ผู้สแกน'}>
-          <summary>มอบหมายสโมสรและสตาฟ</summary>
-          <Assign
-            key={d.id}
-            d={d}
-            sports={e.sports}
-            days={e.days}
-            now={now}
-            assignDays={assignDays}
-            directory={directory}
-            faculties={faculties}
-            scanners={data.scanners}
-            assign={assign}
-            refresh={fetchData}
-          />
+          <summary>จัดการสิทธิ์ผู้สแกน</summary>
+          <div className="ep-grant-modes">
+            <button type="button" aria-pressed={!revoking} onClick={() => setRevoking(false)}>
+              มอบหมาย
+            </button>
+            <button type="button" aria-pressed={revoking} onClick={() => setRevoking(true)}>
+              ถอนสิทธิ์สโมสร
+            </button>
+          </div>
+          {revoking ? (
+            <RevokeClub
+              key={e.id}
+              days={e.days}
+              current={d}
+              eventId={e.id}
+              now={now}
+              token={token}
+              scanners={data.scanners}
+              directory={directory}
+              refresh={fetchData}
+            />
+          ) : (
+            <Assign
+              key={d.id}
+              d={d}
+              sports={e.sports}
+              days={e.days}
+              now={now}
+              assignDays={assignDays}
+              directory={directory}
+              faculties={faculties}
+              scanners={data.scanners}
+              assign={assign}
+              refresh={fetchData}
+            />
+          )}
         </details>
         {closed(d, now) && e.days.length > 1 && (
           <details open hidden={panel !== 'Passcode'}>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import {personalToken} from '@/lib/personal-session';
 import { readStaffGuide } from './staff-guide';
 import PrintButton from './print-button';
 
@@ -14,9 +15,10 @@ export default function GuideAccess() {
   const [message, setMessage] = useState('กำลังตรวจสอบสิทธิ์…');
   useEffect(() => {
     let active = true;
-    const token = sessionStorage.getItem('aru-session-token');
+
     async function load() {
       try {
+        const token = await personalToken();
         const guide = token && (await readStaffGuide(token));
         if (!active) return;
         if (guide && token === sessionStorage.getItem('aru-session-token')) setContent(guide);
