@@ -27,6 +27,8 @@ export type Schedule = Pick<
   | 'venue'
   | 'starts'
   | 'ends'
+  | 'scan_start'
+  | 'scan_end'
   | 'opens'
   | 'closes'
   | 'edits'
@@ -77,7 +79,13 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
   const [cat, setCat] = useState(1);
   const [focus, select] = useState(
     () =>
-      days.find((d) => booked(d) && now >= Date.parse(d.starts) && now < Date.parse(d.ends))?.day ||
+      days.find(
+        (d) =>
+          booked(d) &&
+          !d.closed &&
+          now >= Date.parse(d.scan_start || d.starts) &&
+          now < Date.parse(d.scan_end || d.ends),
+      )?.day ||
       days.find((d) => !fixed(d, now))?.day ||
       days[0]?.day,
   );
@@ -152,7 +160,14 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
     }
     if (!signed) return;
     const date = fmt(x.day, { dateStyle: 'long' });
-    if (!(await confirmAction('ยืนยันยกเลิกการสมัครเฉพาะวันที่ ' + date + ' หรือไม่?', { title: 'ยกเลิกวันเข้าร่วม', accept: 'ยกเลิกวันนี้', danger: true }))) return;
+    if (
+      !(await confirmAction('ยืนยันยกเลิกการสมัครเฉพาะวันที่ ' + date + ' หรือไม่?', {
+        title: 'ยกเลิกวันเข้าร่วม',
+        accept: 'ยกเลิกวันนี้',
+        danger: true,
+      }))
+    )
+      return;
     // Submit only this booking, leaving other dates (including incomplete sports choices) untouched.
     if (await persist([{ date: x.day, cat: 0, sports: [], stamp: x.mine?.stamp }])) {
       resetDay(x.day);
@@ -178,7 +193,11 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
     if (booked(x)) return 'mine';
     if (locked(x)) return 'off';
     if (full(x, cat - 1)) return 'full';
-    if (!x.overflow[cat - 1] && x.counts[cat - 1] < x.cap[cat - 1] && x.counts[cat - 1] > x.cap[cat - 1] * 0.8)
+    if (
+      !x.overflow[cat - 1] &&
+      x.counts[cat - 1] < x.cap[cat - 1] &&
+      x.counts[cat - 1] > x.cap[cat - 1] * 0.8
+    )
       return 'low';
     return 'free';
   }
@@ -217,7 +236,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
     }
   }
   const displayedTones = new Set(days.filter((x) => x.day.startsWith(month)).map(tone));
-  const ended = d.closed || now >= Date.parse(d.ends);
+  const ended = d.closed || now >= Date.parse(d.scan_end || d.ends);
   return (
     <fieldset className="ep-picker" disabled={saving}>
       {!e.accepting && <p role="alert">ปิดรับสมัครออนไลน์แล้ว</p>}
@@ -358,7 +377,8 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
           {filter === 'mine' && !days.some(booked) && <small>ยังไม่ได้สมัครกิจกรรมนี้</small>}
           {e.sports && (
             <small className="ep-sport-help" data-athlete={cat === 2 || active.cat === 2}>
-              <span>เลือกประเภทก่อนแตะวัน เปลี่ยนประเภทแยกแต่ละวันได้ </span>นักกีฬาต้องได้รับการรับรองก่อนสแกน
+              <span>เลือกประเภทก่อนแตะวัน เปลี่ยนประเภทแยกแต่ละวันได้ </span>
+              นักกีฬาต้องได้รับการรับรองก่อนสแกน
             </small>
           )}
         </div>
@@ -370,6 +390,15 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
           <small>
             <Clock3 /> {clock(d.starts)} – {clock(d.ends)} น. · เวลาไทย
           </small>
+          {!d.closed &&
+            d.scan_start &&
+            d.scan_end &&
+            (Date.parse(d.scan_start) !== Date.parse(d.starts) ||
+              Date.parse(d.scan_end) !== Date.parse(d.ends)) && (
+              <small>
+                ช่วงเปิด QR {deadline(d.scan_start)} – {deadline(d.scan_end)} น.
+              </small>
+            )}
           {extra?.(d)}
           {edits[d.day] && (conflict(d) || locked(d)) && (
             <button className="light" onClick={() => resetDay(d.day)}>

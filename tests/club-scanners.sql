@@ -9,7 +9,7 @@ declare
   admin_id uuid; club uuid; student uuid; ev uuid; ev2 uuid; did uuid; sid uuid; ticket uuid;
   fac text; major_name text; denied boolean; op text;
   days16 uuid[]; staff_id uuid; festival uuid; grants jsonb;
-  before_day meet.days; extra jsonb;
+  before_day meet.days; extra jsonb; cross_day meet.days;
 begin
   if current_user <> 'lab' or exists(select from public.users where role='STUDENT') then
     raise exception 'Use an empty, isolated lab';
@@ -265,6 +265,42 @@ begin
   begin perform meet_revoke_club_days(admin_token,festival,grants);
   exception when raise_exception then denied:=true; end;
   assert denied;
+  -- Two overlapping dates: yesterday's late QR cannot be used in tomorrow's early round.
+  insert into meet.events(title,sports,max_days,daily_feedback,published)
+    values('Cross dates',true,2,false,true) returning id into festival;
+  insert into meet.days(eid,day,venue,sports,opens,closes,edits,starts,ends,cap,overflow,minutes,hours,years,waitlist,split,radius,threshold)
+    select festival,dt,'Lab',array['บอล'],dt-3,dt-2,dt-2,dt+time '08:00',dt+time '17:00',
+      array[5,5],array[false,false],array[-1,-1],1,array[2],false,false,100,30
+    from (values(current_date-1),(current_date+1)) t(dt);
+  for cross_day in select * from meet.days where eid=festival order by day loop
+    op:=case when cross_day.day<current_date then 'late' else 'early' end;
+    extra:=jsonb_build_object('event',festival,'day',cross_day.id,'role','CLUB','side',op,'minutes',2880,'previous',0);
+    denied:=false;
+    begin perform meet_api(admin_token,'scan_hours',extra);
+    exception when raise_exception then denied:=true; end;
+    assert denied;
+    extra:=extra||jsonb_build_object('edge',case when op='early' then cross_day.starts-interval '2 days' else cross_day.ends+interval '2 days' end);
+    perform meet_api(admin_token,'scan_hours',extra);
+    perform meet_assign_days(admin_token,festival,array[cross_day.id],array[club],2);
+    insert into meet.entries(did,uid,cat,sports,state) values(cross_day.id,student,2,array['บอล'],'BOOKED');
+    insert into meet.codes(code,did,pool) values('LAB-'||op,cross_day.id,0);
+  end loop;
+  for cross_day in select * from meet.days where eid=festival order by day loop
+    fix:=fix||jsonb_build_object('timestamp',extract(epoch from clock_timestamp())*1000);
+    ticket:=(meet_api(student_tok,'qr',jsonb_build_object('event',festival,'day',cross_day.id,'device',repeat('b',64),'fix',fix))->>'ticket')::uuid;
+    assert ticket is not null;
+    payload:=jsonb_build_object('event',festival,'day',cross_day.id,'ticket',ticket,'fix',fix);
+    result:=meet_api(tok,'scan',payload||jsonb_build_object('day',(select id from meet.days where eid=festival and id<>cross_day.id)));
+    assert result ? 'error' and not result ? 'state';
+    result:=meet_api(tok,'scan',payload);
+    assert result->>'state'='DONE',result::text;
+    op:=case when cross_day.day<current_date then 'late' else 'early' end;
+    assert exists(select from meet.codes c where c.did=cross_day.id and c.code='LAB-'||op and c.uid=student);
+  end loop;
+  for cross_day in select * from meet.days where eid=festival loop
+    op:=case when cross_day.day<current_date then 'late' else 'early' end;
+    perform meet_api(admin_token,'scan_hours',jsonb_build_object('event',festival,'day',cross_day.id,'role','CLUB','side',op,'minutes',0,'previous',2880));
+  end loop;
 end $test$;
 rollback;
 select 'club scanner tests passed';

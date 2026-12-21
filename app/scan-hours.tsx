@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { confirmAction } from './action-dialog';
 
 type Day = {
   id: string;
@@ -9,7 +10,17 @@ type Day = {
   ends: string;
   scan_extra?: Record<string, number | boolean>;
 };
-const thaiTime = (ms: number) => new Date(ms + 7 * 3600_000).toISOString().slice(11, 16);
+const localTime = (ms: number) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 16);
+const labelTime = (ms: number) =>
+  new Date(ms).toLocaleString('th-TH', {
+    timeZone: 'Asia/Bangkok',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+const thaiTime = (ms: number) => localTime(ms).slice(11);
 const groups = [
   ['CLUB', 'สตาฟสโมสร'],
   ['STAFF', 'สตาฟส่วนกลาง'],
@@ -24,21 +35,19 @@ export function ScanHours({
   now: number;
   save: (params: Record<string, unknown>) => Promise<boolean>;
 }) {
-  const [minutes, setMinutes] = useState<Record<string, string>>({});
-  const midnight = Date.parse(day.day + 'T00:00:00+07:00');
-  const endOfDay = midnight + 86400000;
-  const locked = day.closed || day.scan_extra?.transferred || now >= endOfDay;
+  const [draft, edit] = useState<Record<string, { minutes: string; dateTime: string }>>({});
+  const locked = day.closed || day.scan_extra?.transferred;
   return (
     <details className="ep-extensions" open>
       <summary>
         สแกนนอกเวลา · {thaiTime(Date.parse(day.starts))} – {thaiTime(Date.parse(day.ends))} น.
       </summary>
       {locked ? (
-        <small>วันสิ้นสุดแล้ว ปิดรอบแล้ว หรือโอนรหัสแล้ว</small>
+        <small>ปิดรอบหรือโอนรหัสแล้ว จึงเปิดสแกนเพิ่มไม่ได้</small>
       ) : (
         <>
           <small>
-            เฉพาะวันที่เลือกและผู้ที่ได้รับมอบหมายถึงต้นหรือท้ายรอบ เปลี่ยนจำนวนนาทีก่อนเปิดสวิตช์
+            เลือกวันและเวลาไทย หรือใส่จำนวนนาที แล้วเปิดสวิตช์ สิทธิ์และ Passcode ยึดตามรอบวันที่เลือก
           </small>
           <div className="ep-extra-groups">
             {groups.map(([role, label]) => (
@@ -49,37 +58,47 @@ export function ScanHours({
                   const early = side === 'early';
                   const saved = Number(day.scan_extra?.[key] || 0);
                   const base = Date.parse(early ? day.starts : day.ends);
-                  const max = Math.min(1439, Math.floor((early ? base - midnight : endOfDay - base) / 60000));
-                  const value = saved ? String(saved) : (minutes[key] ?? String(Math.min(30, max)));
+                  const unit = early ? -60000 : 60000;
+                  const entry = saved ? undefined : draft[key];
+                  const value = entry?.minutes ?? String(saved || 30);
                   const amount = Number(value);
-                  const valid = Number.isInteger(amount) && amount >= 1 && amount <= max;
-                  const edge = base + (early ? -1 : 1) * amount * 60000;
+                  const edge = base + amount * unit;
+                  const numeric = Number.isInteger(amount) && amount > 0 && amount <= 2147483647;
+                  const valid = numeric && (early ? base : edge) > now;
+                  const dateTime = entry?.dateTime ?? (numeric ? localTime(edge) : '');
+                  const cross = numeric && localTime(edge).slice(0, 10) !== day.day;
+                  function byMinutes(minutes: string) {
+                    const n = Number(minutes);
+                    edit({
+                      ...draft,
+                      [key]: {
+                        minutes,
+                        dateTime:
+                          Number.isInteger(n) && n > 0 && n <= 2147483647 ? localTime(base + n * unit) : '',
+                      },
+                    });
+                  }
+                  function byDate(dateTime: string) {
+                    const n = (Date.parse(dateTime + ':00+07:00') - Math.floor(base / 60000) * 60000) / unit;
+                    edit({
+                      ...draft,
+                      [key]: { minutes: Number.isInteger(n) && n > 0 ? String(n) : '', dateTime },
+                    });
+                  }
                   const name = early ? 'ก่อนเวลา' : 'หลังเวลา';
                   const description = label + ' ' + name;
                   return (
                     <div className="ep-extra-row" key={key}>
-                      <div>
-                        {name}
-                        <small>
-                          {valid
-                            ? (early ? 'เริ่ม ' : 'ถึง ') +
-                              (edge === endOfDay ? '24:00' : thaiTime(edge)) +
-                              ' น.'
-                            : max > 0
-                              ? 'ระบุ 1–' + max + ' นาที'
-                              : 'สุดขอบวัน'}
-                        </small>
-                      </div>
+                      <div>{name}</div>
                       <label>
                         <input
                           aria-label={description + ' (นาที)'}
                           type="number"
                           inputMode="numeric"
                           min={1}
-                          max={max}
                           value={value}
-                          disabled={!!saved || max <= 0}
-                          onChange={(e) => setMinutes({ ...minutes, [key]: e.target.value })}
+                          disabled={!!saved}
+                          onChange={(e) => byMinutes(e.target.value)}
                         />{' '}
                         นาที
                       </label>
@@ -89,12 +108,80 @@ export function ScanHours({
                         aria-checked={!!saved}
                         aria-label={description}
                         disabled={!saved && !valid}
-                        onClick={() =>
-                          void save({ day: day.id, role, side, minutes: saved ? 0 : amount, previous: saved })
-                        }
+                        onClick={async () => {
+                          if (!saved && cross) {
+                            const other = Number(
+                              day.scan_extra?.[role + '_' + (early ? 'late' : 'early')] || 0,
+                            );
+                            const start = early ? edge : Date.parse(day.starts) - other * 60000;
+                            const end = early ? Date.parse(day.ends) + other * 60000 : edge;
+                            if (
+                              !(await confirmAction(
+                                [
+                                  label +
+                                    ' · รอบ ' +
+                                    new Date(day.day).toLocaleDateString('th-TH', {
+                                      timeZone: 'Asia/Bangkok',
+                                      dateStyle: 'medium',
+                                    }),
+                                  'เปิดต่อเนื่องตั้งแต่ ' + labelTime(start) + ' น.',
+                                  'ถึง ' + labelTime(end) + ' น.',
+                                  'รวมช่วงกลางคืน หากมีหลายรอบให้เลือก QR ให้ตรงวันกิจกรรม',
+                                ].join('\n'),
+                                { title: 'เปิดสแกนข้ามวัน?', accept: 'เปิดสแกนข้ามวัน' },
+                              ))
+                            )
+                              return;
+                          }
+                          await save({
+                            day: day.id,
+                            role,
+                            side,
+                            minutes: saved ? 0 : amount,
+                            previous: saved,
+                            ...(!saved && cross ? { edge: new Date(edge).toISOString() } : {}),
+                          });
+                        }}
                       >
                         <span />
                       </button>
+                      <div className="ep-extra-date">
+                        <input
+                          type="datetime-local"
+                          aria-label={description + ' (วันและเวลาไทย)'}
+                          disabled={!!saved}
+                          min={early ? undefined : localTime(base + 60000)}
+                          max={early ? localTime(base - 60000) : undefined}
+                          value={dateTime}
+                          onChange={(e) => byDate(e.target.value)}
+                        />
+                        {!saved && (
+                          <button
+                            type="button"
+                            className="light"
+                            aria-label={description + ' เลื่อนอีก 1 วัน'}
+                            onClick={() => byMinutes(String((entry && numeric ? amount : 0) + 1440))}
+                          >
+                            {early ? '−1 วัน' : '+1 วัน'}
+                          </button>
+                        )}
+                      </div>
+                      <small className="ep-extra-note" data-cross={cross}>
+                        {numeric
+                          ? (saved
+                              ? valid
+                                ? 'เปิดแล้ว · '
+                                : 'สิ้นสุดแล้ว · '
+                              : valid
+                                ? ''
+                                : 'เวลาผ่านไปแล้ว · ') +
+                            (early ? 'เริ่ม ' : 'ถึง ') +
+                            labelTime(edge) +
+                            ' น.'
+                          : early
+                            ? 'เลือกเวลาก่อนเริ่มรอบ'
+                            : 'เลือกเวลาหลังสิ้นสุดรอบ'}
+                      </small>
                     </div>
                   );
                 })}

@@ -146,6 +146,10 @@ const split = (s: string) =>
     .map((v) => v.trim())
     .filter(Boolean);
 const closed = (d: Day, now: number) => d.closed || now >= ms(d.scan_end || d.ends);
+const scanOpen = (d: Day, now: number, extended = true) =>
+  !d.closed &&
+  now >= ms((extended && d.scan_start) || d.starts) &&
+  now < ms((extended && d.scan_end) || d.ends);
 const states: Record<string, string> = {
   BOOKED: 'ลงทะเบียนแล้ว',
   PENDING: 'รอรับรองนักกีฬา',
@@ -235,7 +239,12 @@ export default function Meets({
       if (rev.current === n) {
         if (initial.current && role !== 'ADMIN') {
           const assigned = r.events.find((m: Meet) =>
-            m.days.some((b) => b.scanner && b.day === local(r.time).slice(0, 10) && !closed(b, ms(r.time))),
+            m.days.some(
+              (b) =>
+                b.scanner &&
+                (scanOpen(b, ms(r.time), role === 'STAFF' || role === 'CLUB') ||
+                  (b.day === local(r.time).slice(0, 10) && !closed(b, ms(r.time)))),
+            ),
           );
           if (assigned && !['qr', 'codes'].includes(shortcut || '')) select(assigned.id);
         }
@@ -467,6 +476,7 @@ export default function Meets({
                   <Card
                     title={e.title}
                     key={day.mine!.state}
+                    round={day.day}
                     token={token}
                     event={e.id}
                     day={day.id}
@@ -572,7 +582,7 @@ export default function Meets({
                       d.mine &&
                       d.mine.state !== 'CANCEL' &&
                       !closed(d, now) &&
-                      d.day === local(now).slice(0, 10),
+                      (scanOpen(d, now) || d.day === local(now).slice(0, 10)),
                   ),
                 ) -
                 Number(
@@ -581,7 +591,7 @@ export default function Meets({
                       d.mine &&
                       d.mine.state !== 'CANCEL' &&
                       !closed(d, now) &&
-                      d.day === local(now).slice(0, 10),
+                      (scanOpen(d, now) || d.day === local(now).slice(0, 10)),
                   ),
                 ),
             )
@@ -590,6 +600,9 @@ export default function Meets({
                 today = e.days.find((d) => d.day === local(now).slice(0, 10));
               if ((role === 'STAFF' || role === 'CLUB') && !assigned) return null;
               const mine = e.days.filter((d) => d.mine && d.mine.state !== 'CANCEL');
+              const tickets = mine.filter(
+                (b) => scanOpen(b, now) && ['BOOKED', 'IN'].includes(b.mine!.state),
+              );
               return (
                 <div key={e.id} className="meet-item">
                   <button
@@ -648,33 +661,37 @@ export default function Meets({
                       ) : null;
                     })}
                   {role === 'STUDENT' &&
-                    today?.mine &&
-                    ['BOOKED', 'IN'].includes(today.mine.state) &&
-                    !closed(today, now) &&
-                    now >= ms(today.scan_start || today.starts) && (
-                      <>
+                    tickets.map((b) => (
+                      <div key={b.id}>
                         <button
                           className="w-full mt-2"
+                          aria-expanded={ticket === b.id}
                           onClick={() => {
                             select('');
-                            showTicket(ticket === today.id ? '' : today.id);
+                            showTicket(ticket === b.id ? '' : b.id);
                             tell('');
                           }}
                         >
-                          <ScanLine size={18} /> {ticket === today.id ? 'ปิดบัตร' : 'เปิด QR วันนี้'}
+                          <ScanLine size={18} />
+                          {ticket === b.id
+                            ? 'ปิดบัตร'
+                            : tickets.length === 1 && b === today
+                              ? 'เปิด QR วันนี้'
+                              : 'เปิด QR รอบ ' + date(b.day)}
                         </button>
-                        {ticket === today.id && (
+                        {ticket === b.id && (
                           <Card
-                            key={today.mine.state}
+                            key={b.mine!.state}
                             title={e.title}
+                            round={b.day}
                             token={token}
                             event={e.id}
-                            day={today.id}
+                            day={b.id}
                             reload={reload}
                           />
                         )}
-                      </>
-                    )}
+                      </div>
+                    ))}
                   {today?.mine?.code && <Code value={today.mine.code} />}
                   {role === 'STUDENT' && mine.some((d) => d.mine?.state === 'IN' && !closed(d, now)) && (
                     <p>อย่าลืมสแกนออกก่อนปิดรอบ</p>
@@ -706,11 +723,17 @@ function Workspace(props: Props & ScannerTools) {
   const { event: e, role, now } = props;
   const allowed = e.days.filter((d) => d.scanner);
   const [tab, show] = useState(role === 'ADMIN' ? 'admin' : allowed.length ? 'scan' : 'join');
-  const [chosen, choose] = useState('');
-  const day =
-    allowed.find((d) => d.id === chosen) ||
-    allowed.find((d) => d.day === local(now).slice(0, 10)) ||
+  const extended = role === 'STAFF' || role === 'CLUB';
+  const openDays = allowed.filter((d) => scanOpen(d, now, extended));
+  const today = local(now).slice(0, 10);
+  const preferred =
+    openDays.find((d) => d.day === today) ||
+    openDays[0] ||
+    allowed.find((d) => d.day === today) ||
     allowed[0];
+  // Keep the selected round stable if another one opens while the camera is running.
+  const [chosen, choose] = useState(() => preferred?.id || '');
+  const day = allowed.find((d) => d.id === chosen) || preferred;
   return (
     <>
       <nav
@@ -737,10 +760,16 @@ function Workspace(props: Props & ScannerTools) {
       {tab === 'scan' &&
         (day ? (
           <>
+            {openDays.length > 1 && (
+              <small className="notice">
+                เปิดสแกนอยู่ {openDays.length} รอบ เลือกวันให้ตรงกับวันที่บน QR
+              </small>
+            )}
             <select aria-label="วันที่สแกน" value={day.id} onChange={(ev) => choose(ev.target.value)}>
               {allowed.map((d) => (
                 <option key={d.id} value={d.id}>
                   {date(d.day)} · {d.venue}
+                  {scanOpen(d, now, extended) ? ' · เปิดสแกน' : ''}
                 </option>
               ))}
             </select>
@@ -847,7 +876,15 @@ export function Booking({
                 </button>
               )}
               {scan && active === d.id && (
-                <Card title={e.title} key={r.state} token={token} event={e.id} day={d.id} reload={reload} />
+                <Card
+                  title={e.title}
+                  round={d.day}
+                  key={r.state}
+                  token={token}
+                  event={e.id}
+                  day={d.id}
+                  reload={reload}
+                />
               )}
               {e.daily_feedback && r?.state === 'DONE' && <Rate key={d.id} d={d} run={run} />}
             </>
@@ -905,12 +942,14 @@ function DayProgress({ entry, single, ended }: { entry: Entry; single: boolean; 
   );
 }
 function Card({
+  round,
   title,
   token,
   event,
   day,
   reload,
 }: {
+  round: string;
   title: string;
   token: string;
   event: string;
@@ -965,7 +1004,7 @@ function Card({
   return (
     <div className="grid justify-items-center gap-2">
       {qr ? (
-        <QrPresentation title={title}>
+        <QrPresentation title={title + ' · ' + date(round)}>
           <TicketFrame>
             <QRCodeCanvas
               value={'ARUM:' + qr}
@@ -980,7 +1019,7 @@ function Card({
       ) : (
         !err && <LoadingMark label="กำลังโหลด QR" />
       )}
-      {(qr || err) && <p>{err || 'ใช้สำหรับวันนี้ · QR เปลี่ยนอัตโนมัติ'}</p>}
+      {(qr || err) && <p>{err || 'รอบ ' + date(round) + ' · QR เปลี่ยนอัตโนมัติ'}</p>}
       <LocationAccess compact gps={gps} />
     </div>
   );
@@ -1136,7 +1175,7 @@ function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
       <p>
         {time(starts)} – {time(ends)}
         {(ms(starts) !== ms(d.starts) || ms(ends) !== ms(d.ends)) && (
-          <small>แอดมินขยายเวลาสแกนสำหรับกลุ่มของคุณแล้ว</small>
+          <small>รอบวันที่ {date(d.day)} · แอดมินขยายเวลาสแกนสำหรับกลุ่มของคุณแล้ว</small>
         )}
       </p>
       <LocationAccess gps={gps} />
