@@ -12,14 +12,14 @@ module.exports = async ({ db, call, ADMIN, STAFF, opts }) => {
     const plan = {
       day: today,
       venue: 'สนาม',
-      sports: ['ball', 'swim'],
+      sports: [],
       opens: at(-3600000),
       closes: at(90000),
       edits: at(90000),
       starts: today + 'T00:00:00+07',
       ends: today + 'T23:59:59+07',
-      cap: [10, 500],
-      minutes: [0, -1],
+      cap: [10, 0],
+      minutes: [0, 0],
       overflow: [false, false],
       radius: 100,
       hours: 3,
@@ -39,8 +39,8 @@ module.exports = async ({ db, call, ADMIN, STAFF, opts }) => {
         title: 'Sports',
         sports: true,
         max: 2,
+        days: [{...plan, minutes: [-1, 0]}, { ...plan, day: next, starts: next + 'T00:00:00+07', ends: next + 'T23:59:59+07' }],
         daily: true,
-        days: [plan, { ...plan, day: next, starts: next + 'T00:00:00+07', ends: next + 'T23:59:59+07' }],
       })
     ).id;
     const info = async (token=null) => (await db.query('select public.meet_registration_info($1,$2) v',[event,token])).rows[0].v;
@@ -59,12 +59,16 @@ module.exports = async ({ db, call, ADMIN, STAFF, opts }) => {
     assert.equal((await info()).accepting,false);
     await assert.rejects(post(student,2), /ปิดรับสมัคร/);
     await admin('page',{...page,accepting:true});
-    await post(student, 2);
-    assert.equal((await list(student))[0].mine.state, 'PENDING');
-    await admin('roster', { rows: [{ date: today, sid: 'STUDENT2', cat: 2, sports: ['ball'] }] });
+    await assert.rejects(post(student, 2), /ผู้เข้าร่วม/);
+    await assert.rejects(admin('roster', { rows: [{ date: today, sid: 'STUDENT2', cat: 2, sports: ['ball'] }] }));
+    await assert.rejects(admin('settings', { published: true, days: [{...plan, split:true}] }));
+    await assert.rejects(admin('codes', { rows: [{ date: today, pool: 2, code: 'obsolete' }] }));
+    await post(student, 1);
+    assert.equal((await list(student))[0].mine.state, 'BOOKED');
     const pub = await info();
     assert.equal(pub.description,page.description);
-    assert.deepEqual(pub.days[0].counts,[0,1]);
+    assert.equal(pub.sports, false);
+    assert.deepEqual(pub.days[0].counts,[1,0]);
     assert.ok(!('mine' in pub.days[0]) && !('lat' in pub.days[0]));
     const qr = async () => api(student, 'qr', { day, device, fix: fix() });
     const { ticket } = await qr();
@@ -75,8 +79,7 @@ module.exports = async ({ db, call, ADMIN, STAFF, opts }) => {
       day,
       sid: 'STUDENT',
       cross: 'on',
-      cat: 2,
-      sport: 'ball',
+      cat: 1,
       since: at(-60000),
       until: at(600000),
     });
@@ -156,8 +159,8 @@ module.exports = async ({ db, call, ADMIN, STAFF, opts }) => {
     await admin('settings', {
       published: true,
       days: [
-        { ...plan, cap: [3500, 500] },
-        { ...plan, cap: [3500, 500], day: next, starts: next + 'T00:00:00+07', ends: next + 'T23:59:59+07' },
+        { ...plan, cap: [3500, 0] },
+        { ...plan, cap: [3500, 0], day: next, starts: next + 'T00:00:00+07', ends: next + 'T23:59:59+07' },
       ],
     });
     const start = Date.now();
@@ -210,7 +213,7 @@ module.exports = async ({ db, call, ADMIN, STAFF, opts }) => {
     assert.equal(final[0].people, 1001);
     assert.equal(final[0].codes, 1001);
     assert.equal((await admin('report')).scanners.filter((s) => s.ok > 0).length, 31);
-    await admin('settings', { published: true, days: [{ ...plan, cap: [3500, 500], closed: true }] });
+    await admin('settings', { published: true, days: [{ ...plan, cap: [3500, 0], closed: true }] });
     await assert.rejects(api('m304', 'qr', { day, device: 'm304' }));
     await admin('codes', { rows: [{ date: today, pool: 0, code: 'unused' }] });
     await admin('transfer', { day, to: tomorrow, pool: 0 });
@@ -219,8 +222,8 @@ module.exports = async ({ db, call, ADMIN, STAFF, opts }) => {
     const days = dates.map((date) => ({
       ...plan,
       day: date,
-      cap: [100, 100],
-      minutes: [0, -1],
+      cap: [100, 0],
+      minutes: [0, 0],
       starts: date + 'T00:00:00+07',
       ends: date + 'T23:59:59+07',
     }));
@@ -243,6 +246,18 @@ module.exports = async ({ db, call, ADMIN, STAFF, opts }) => {
       }),
     );
     assert.equal((await list('m5'))[0].mine.state, 'BOOKED');
+    event = (await admin('create', {
+      title: 'Unified quota',
+      sports: false,
+      max: 1,
+      daily: true,
+      days: [{ ...plan, cap: [800, 0], closes: at(60000), edits: at(60000) }],
+    })).id;
+    await admin('settings', { published: true });
+    await batch(800, (t) => post(t, 1));
+    await assert.rejects(post('m801', 1), /เต็ม/);
+    assert.deepEqual((await info()).days[0].counts, [800, 0]);
+    console.log('PASS 800 confirmed, 801st rejected');
     console.log('MEET PASS', final, Date.now() - start, 'ms');
   } finally {
     await pool.end();

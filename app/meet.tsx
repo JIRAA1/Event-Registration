@@ -37,7 +37,6 @@ import {
   Ticket,
   Settings2,
   History,
-  Medal,
   Camera,
   Trash2,
   RotateCcw,
@@ -50,8 +49,6 @@ import { Analytics, Metrics, ScanCounts } from './visuals';
 
 type Entry = {
   state: string;
-  cat: number;
-  sports: string[];
   stamp: string;
   code?: string;
   eligible: boolean;
@@ -62,7 +59,6 @@ type Day = {
   id: string;
   day: string;
   venue: string;
-  sports: string[];
   cap: number[];
   overflow: boolean[];
   minutes: number[];
@@ -74,7 +70,6 @@ type Day = {
   fence: number | null;
   threshold: number;
   waitlist: boolean;
-  split: boolean;
   closed: boolean;
   opens: string;
   edits: string;
@@ -86,7 +81,6 @@ type Day = {
   scan_end?: string;
   scan_extra?: Record<string, number | boolean>;
   scanner: boolean;
-  approved: string[];
   mine?: Entry;
   rated: boolean;
   updated: string;
@@ -97,7 +91,6 @@ export type Meet = {
   banner?: string;
   id: string;
   title: string;
-  sports: boolean;
   published: boolean;
   daily_feedback: boolean;
   max_days: number;
@@ -161,7 +154,7 @@ const scanOpen = (d: Day, now: number, extended = true) =>
   now < ms((extended && d.scan_end) || d.ends);
 const states: Record<string, string> = {
   BOOKED: 'ลงทะเบียนแล้ว',
-  PENDING: 'รอรับรองนักกีฬา',
+  PENDING: 'รอตรวจสอบ',
   WAIT: 'รอคิวสำรอง',
   CANCEL: 'ยกเลิกแล้ว',
   IN: 'กำลังเข้าร่วม',
@@ -175,7 +168,7 @@ function status(state: string, d: Day, now: number) {
           BOOKED: 'ไม่มาร่วมงาน',
           IN: 'ไม่สแกนออก',
           WAIT: 'ไม่ได้ที่นั่ง',
-          PENDING: 'ไม่ได้รับการรับรอง',
+          PENDING: 'ไม่ได้ยืนยันการเข้าร่วม',
         } as Record<string, string>
       )[state] || states[state]
     );
@@ -291,7 +284,7 @@ export default function Meets({
           state: d.mine!.state,
           at: d.mine!.finished || d.mine!.arrived,
           ends: d.scan_end || d.ends,
-          single: d.minutes[d.mine!.cat - 1] === -1,
+          single: d.minutes[0] === -1,
         })),
     ),
     role === 'STUDENT' ? token : '',
@@ -854,13 +847,9 @@ export function Booking({
               <small>
                 {d.hours} ชม. · รับรหัสปี {d.years.join(', ') || 'ไม่มี'}
               </small>
-              {r && (
-                <b className="ep-badge">
-                  {status(r.state, d, now)} · {r.cat === 1 ? 'ผู้ชม' : r.sports.join(', ')}
-                </b>
-              )}
+              {r && <b className="ep-badge">{status(r.state, d, now)}</b>}
               {r && ['BOOKED', 'IN', 'DONE'].includes(r.state) && (
-                <DayProgress entry={r} single={d.minutes[r.cat - 1] === -1} ended={closed(d, now)} />
+                <DayProgress entry={r} single={d.minutes[0] === -1} ended={closed(d, now)} />
               )}
               {r?.code ? (
                 <Code value={r.code} />
@@ -884,11 +873,7 @@ export function Booking({
                   {active === d.id
                     ? 'ปิดบัตร'
                     : 'เปิด QR ' +
-                      (r.state === 'IN'
-                        ? 'สแกนออก'
-                        : d.minutes[r.cat - 1] === -1
-                          ? 'ยืนยันเข้าร่วม'
-                          : 'สแกนเข้า')}
+                      (r.state === 'IN' ? 'สแกนออก' : d.minutes[0] === -1 ? 'ยืนยันเข้าร่วม' : 'สแกนเข้า')}
                 </button>
               )}
               {scan && active === d.id && (
@@ -1265,7 +1250,6 @@ function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
 
 function Editor({ run, event, d, token }: { token?: string; run: Run; event?: Meet; d?: Day }) {
   const [err, fail] = useState('');
-  const [sports, setSports] = useState(event?.sports ?? true);
   const today = local(Date.now()).slice(0, 10);
   const [step, move] = useState(0);
   const [review, summarize] = useState<Record<string, FormDataEntryValue>>({});
@@ -1331,7 +1315,7 @@ function Editor({ run, event, d, token }: { token?: string; run: Run; event?: Me
         const settings = {
           day,
           venue: str('venue'),
-          sports: sports ? split(str('sports')) : [],
+          sports: [],
           hours: num('hours'),
           radius: num('radius'),
           years: split(str('years')).map(Number),
@@ -1340,10 +1324,11 @@ function Editor({ run, event, d, token }: { token?: string; run: Run; event?: Me
           opens: iso(str('opens')),
           closes: iso(str('closes')),
           edits: iso(str('edits')),
-          cap: [num('cap0'), num('cap1')],
-          minutes: [num('min0'), num('min1')],
-          overflow: [has('over0'), has('over1')],
-          split: has('split'),
+          // Keep the two-slot RPC format for clients running the previous release.
+          cap: [num('cap0'), 0],
+          minutes: [num('min0'), 0],
+          overflow: [has('over0'), false],
+          split: false,
           waitlist: has('waitlist'),
           closed: has('closed'),
           lat: str('lat') ? num('lat') : null,
@@ -1406,7 +1391,7 @@ function Editor({ run, event, d, token }: { token?: string; run: Run; event?: Me
               : undefined,
           title: str('title'),
           max: num('max'),
-          sports,
+          sports: false,
           daily: has('daily'),
           days,
         });
@@ -1451,22 +1436,11 @@ function Editor({ run, event, d, token }: { token?: string; run: Run; event?: Me
           {!event && (
             <>
               {field('title', 'ชื่อกิจกรรม')}
-              <label>
-                รูปแบบ
-                <select
-                  value={sports ? 'sport' : 'multi'}
-                  onChange={(e) => setSports(e.target.value === 'sport')}
-                >
-                  <option value="sport">กีฬา</option>
-                  <option value="multi">กิจกรรมหลายวัน</option>
-                </select>
-              </label>
               {field('max', 'เลือกได้สูงสุด (วัน)', 5, 'number')}
               {flag('daily', 'ประเมินรายวัน (ปิดเพื่อประเมินครั้งเดียว)')}
             </>
           )}
           {field('venue', 'สถานที่', d?.venue)}
-          {sports && field('sports', 'กีฬา คั่นด้วยจุลภาค', d?.sports.join(', ') || 'ฟุตบอล, วอลเลย์บอล')}
         </div>
         {!event && (
           <>
@@ -1500,20 +1474,17 @@ function Editor({ run, event, d, token }: { token?: string; run: Run; event?: Me
       </section>
       <section hidden={!event && step !== 2}>
         <small>นาทีขั้นต่ำ · −1 สแกนครั้งเดียว / 0 สแกนเข้าและออก / มากกว่า 0 ต้องอยู่ครบเวลา</small>
-        {['ผู้ชม', 'นักกีฬา'].slice(0, sports ? 2 : 1).map((s, i) => (
-          <div key={i} className="fields">
-            {field('cap' + i, 'รับ' + s, d?.cap[i] ?? (i ? 200 : 600), 'number')}
-            {field('min' + i, 'นาทีขั้นต่ำ ' + s, d?.minutes[i] ?? (i ? -1 : 0), 'number')}
-            {flag('over' + i, 'รับเกินจำนวน', d?.overflow[i])}
-          </div>
-        ))}
+        <div className="fields">
+          {field('cap0', 'จำนวนรับผู้เข้าร่วมต่อวัน', d?.cap[0] ?? 600, 'number')}
+          {field('min0', 'นาทีขั้นต่ำ', d?.minutes[0] ?? 0, 'number')}
+          {flag('over0', 'รับเกินจำนวน', d?.overflow[0])}
+        </div>
 
         {flag('waitlist', 'เปิดคิวสำรอง', d?.waitlist)}
       </section>
       <section hidden={!event && step !== 3}>
         <div className="fields">
           {field('years', 'ชั้นปีที่รับรหัส', d?.years.join(',') ?? '2,3,4,5,6,7,8', 'text', false)}
-          {sports && flag('split', 'แยกกองรหัสผู้ชม / นักกีฬา', d?.split)}
           {field('radius', 'ระยะจากผู้สแกน (ม.)', d?.radius ?? 100, 'number')}
           {field('threshold', 'เตือนเมื่อสแกนเกิน (คน/นาที)', d?.threshold ?? 30, 'number')}
           {field('lat', 'ละติจูดสนาม (ถ้ามี)', d?.lat ?? '', 'number', false)}
@@ -1545,10 +1516,8 @@ function Editor({ run, event, d, token }: { token?: string; run: Run; event?: Me
             สแกน {String(review.starts)} – {String(review.ends)} น. · {String(review.hours)} ชม.
           </p>
           <p>
-            เลือกได้ {String(review.max)} วัน · รับผู้ชม {String(review.cap0)}{' '}
-            {review.over0 ? '(เกินได้)' : ''}{' '}
-            {sports &&
-              ' / นักกีฬา ' + review.cap1 + ' ' + (review.over1 ? '(เกินได้)' : '') + ' · ' + review.sports}
+            เลือกได้ {String(review.max)} วัน · รับผู้เข้าร่วม {String(review.cap0)} คนต่อวัน{' '}
+            {review.over0 ? '(เกินได้)' : ''}
           </p>
           <p>
             เปิด {String(review.opens).replace('T', ' ')} · ปิด {String(review.closes).replace('T', ' ')} ·
@@ -1610,8 +1579,6 @@ type Summary = {
     actor: string;
     sid: string;
     faculty: string;
-    sport: string;
-    cat: number;
     enabled: boolean;
     online: boolean;
     ok: number;
@@ -1619,7 +1586,6 @@ type Summary = {
     fail: number;
   }[];
 };
-const poolName = ['ร่วม', 'ผู้ชม', 'นักกีฬา'];
 async function excel(name: string, rows: (string | number)[][]) {
   const { default: write } = await import('write-excel-file/browser');
   await write(
@@ -1629,86 +1595,45 @@ async function excel(name: string, rows: (string | number)[][]) {
     { columns: rows[0].map(() => ({ width: 25 })) },
   ).toFile(name + '.xlsx');
 }
-function Imports({ d, run, initial }: { d: Day; run: Run; initial: string }) {
+function Imports({ d, run }: { d: Day; run: Run }) {
   const [text, set] = useState(''),
-    [mode, choose] = useState(initial),
     [err, fail] = useState('');
-  const header = mode === 'roster' ? ['วันที่', 'รหัสนักศึกษา', 'กีฬา'] : ['วันที่', 'กอง', 'Passcode'];
+  const header = ['วันที่', 'Passcode'];
   const rows = text
     .trim()
     .split(/\r?\n/)
     .map((row) => row.split(/\t|,/).map((s) => s.trim()))
-    .filter((r) => r[0] && r[0] !== header[0]);
+    .filter((r) => r[0] !== header[0])
+    // Accept old shared-pool spreadsheets, but never treat a roster as a list of codes.
+    .map((r) => (r.length === 3 && r[1] === 'ร่วม' ? [r[0], r[2]] : r));
   const submit = async () => {
     if (
       !rows.length ||
       rows.some(
-        (r) =>
-          r[2] === 'แทนที่ด้วยรหัสจริง' ||
-          r.length !== 3 ||
-          !r[1] ||
-          !r[2] ||
-          !/^\d{4}-\d{2}-\d{2}$/.test(r[0]) ||
-          (mode === 'codes' && !poolName.includes(r[1])),
+        (r) => r.length !== 2 || !r[1] || r[1] === 'แทนที่ด้วยรหัสจริง' || !/^\d{4}-\d{2}-\d{2}$/.test(r[0]),
       )
     ) {
-      fail('ตรวจรูปแบบทั้ง 3 คอลัมน์ และวันที่ ปี-เดือน-วัน ค.ศ.');
+      fail('ใช้ 2 คอลัมน์ วันที่ (ปี-เดือน-วัน ค.ศ.) และ Passcode');
       return;
     }
     if (
-      !(await confirmAction(
-        'ยืนยันนำเข้า ' +
-          rows.length +
-          ' รายการ? ' +
-          (mode === 'roster'
-            ? 'รายชื่อนี้จะได้รับการรับรองและลงทะเบียนนักกีฬา'
-            : 'รหัสจะถูกแจกให้ผู้รอทันที'),
-        { title: 'ตรวจสอบก่อนนำเข้า', accept: 'นำเข้าข้อมูล' },
-      ))
+      !(await confirmAction('ยืนยันนำเข้า ' + rows.length + ' รหัส? ระบบจะแจกให้ผู้รอของแต่ละวันทันที', {
+        title: 'ตรวจสอบก่อนนำเข้า',
+        accept: 'นำเข้าข้อมูล',
+      }))
     )
       return;
-    if (
-      await run(mode, {
-        rows: rows.map(([date, id, value]) =>
-          mode === 'roster'
-            ? { date, sid: id, cat: 2, sports: [value] }
-            : { date, pool: poolName.indexOf(id), code: value },
-        ),
-      })
-    ) {
+    if (await run('codes', { rows: rows.map(([date, code]) => ({ date, pool: 0, code })) })) {
       set('');
       fail('');
     }
   };
   return (
     <div className="space-y-3">
-      <select
-        aria-label="ชนิดข้อมูล"
-        value={mode}
-        onChange={(e) => {
-          choose(e.target.value);
-          set('');
-          fail('');
-        }}
-      >
-        <option value="roster">รับรองและลงทะเบียนนักกีฬา</option>
-        <option value="codes">เติม Passcode</option>
-      </select>
-      <p>
-        {header.join(' · ')} {mode === 'codes' && ' (กอง ร่วม / ผู้ชม / นักกีฬา)'}
-      </p>
+      <p>วันที่ (ปี-เดือน-วัน ค.ศ.) · Passcode</p>
       <button
         className="light"
-        onClick={() =>
-          void excel('แบบนำเข้า-' + mode, [
-            header,
-            [
-              d.day,
-              mode === 'roster' ? 'รหัสนักศึกษา' : d.split ? 'ผู้ชม' : 'ร่วม',
-              mode === 'roster' ? d.sports[0] || 'กีฬา' : 'แทนที่ด้วยรหัสจริง',
-            ],
-          ])
-        }
+        onClick={() => void excel('แบบนำเข้า-Passcode', [header, [d.day, 'แทนที่ด้วยรหัสจริง']])}
       >
         ตัวอย่าง Excel
       </button>
@@ -1755,7 +1680,6 @@ function Assign({
   now,
   assignDays,
   d,
-  sports,
   directory,
   faculties,
   scanners,
@@ -1763,7 +1687,6 @@ function Assign({
   refresh,
 }: {
   d: Day;
-  sports: boolean;
   days: Day[];
   now: number;
   assignDays: ScannerTools['assignDays'];
@@ -1774,8 +1697,6 @@ function Assign({
   refresh: () => Promise<void>;
 }) {
   const [selected, setSelected] = useState<string[] | null>(null);
-  const [cat, setCat] = useState(sports ? 2 : 1);
-  const [sport, setSport] = useState('');
   const [raw, setRaw] = useState('');
   const [feedback, report] = useState('');
   const [failed, setFailed] = useState(new Map<string, string>());
@@ -1789,9 +1710,6 @@ function Assign({
   const ids = Array.from(new Set(tokens));
   const multi = selected !== null;
   const chosen = multi ? days.filter((b) => selected.includes(b.id) && availableDay(b, now)) : [d];
-  const games = chosen.length
-    ? chosen[0].sports.filter((g) => chosen.every((b) => b.sports.includes(g)))
-    : [];
   const targets = new Set(chosen.map((b) => b.id));
   const existingByActor = new Map<string, { enabled: number; suspended: number }>();
   for (const scanner of scanners) {
@@ -1833,9 +1751,7 @@ function Assign({
   const changed = preview.reduce((sum, x) => sum + x.existing, 0);
   const suspended = preview.reduce((sum, x) => sum + x.suspended, 0);
   const additions = ids.length * chosen.length - changed - suspended;
-  const badSport = !!sport && !games.includes(sport);
-  const disabled =
-    invalid || !ids.length || badSport || (multi && (additions <= 0 || chosen.length !== selected.length));
+  const disabled = invalid || !ids.length || (multi && (additions <= 0 || chosen.length !== selected.length));
   const hasClub = preview.some((x) => x.club);
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -1868,7 +1784,6 @@ function Assign({
             : local(since).slice(11) + ' – ' + local(until).slice(11) + ' น.') +
             ' · ' +
             scope,
-          sports ? (cat ? poolName[cat] : 'ทั้งสองกลุ่ม') + ' · ' + (sport || 'ทุกกีฬา') : '',
           multi
             ? 'คงสิทธิ์เดิม ' + changed + ' · ข้ามที่ระงับ ' + suspended
             : changed + suspended
@@ -1888,8 +1803,8 @@ function Assign({
         const result = await assignDays({
           p_days: chosen.map((b) => b.id),
           p_accounts: preview.map((x) => x.account!.id),
-          p_cat: cat,
-          p_sport: sport,
+          p_cat: 1,
+          p_sport: '',
           p_faculty: faculty.trim(),
           p_cross: allFaculties,
         });
@@ -1912,7 +1827,7 @@ function Assign({
       progress(0);
       const errors = await assign(
         ids,
-        { day: d.id, cat, since, until, sport, faculty: faculty.trim(), cross: allFaculties ? 'on' : '' },
+        { day: d.id, cat: 1, since, until, faculty: faculty.trim(), cross: allFaculties ? 'on' : '' },
         progress,
       );
       setFailed(errors);
@@ -1988,22 +1903,6 @@ function Assign({
       )}
       <div className="fields">
         <label>
-          กลุ่มที่สแกนได้
-          <select
-            name="cat"
-            value={cat}
-            onChange={(e) => {
-              setCat(Number(e.target.value));
-              if (e.target.value === '1') setSport('');
-              report('');
-            }}
-          >
-            {sports && <option value="2">นักกีฬา</option>}
-            <option value="1">{sports ? 'ผู้ชม' : 'ผู้เข้าร่วม'}</option>
-            {sports && <option value="0">ทั้งสองกลุ่ม</option>}
-          </select>
-        </label>
-        <label>
           คณะที่อนุญาต
           <select
             name="faculty"
@@ -2032,26 +1931,6 @@ function Assign({
             อนุญาตให้สโมสรสแกนทุกคณะ
           </label>
         )}
-        {sports && (
-          <label>
-            กีฬา
-            <select
-              name="sport"
-              value={sport}
-              disabled={cat === 1}
-              onChange={(e) => {
-                setSport(e.target.value);
-                report('');
-              }}
-            >
-              <option value="">ทุกกีฬา</option>
-              {badSport && <option value={sport}>{sport} · มีไม่ครบทุกวัน</option>}
-              {games.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-        )}
         {!multi && (
           <>
             <label>
@@ -2066,7 +1945,6 @@ function Assign({
         )}
       </div>
       {invalid && <p role="alert">ตรวจสอบรหัสและคณะที่แจ้งไว้ในรายชื่อก่อนมอบหมาย</p>}
-      {badSport && <p role="alert">ไม่มีกีฬานี้ครบทุกวันที่เลือก กรุณาเปลี่ยนกีฬาหรือเลือกวันใหม่</p>}
       {multi && chosen.length !== selected.length && (
         <p role="alert">มีวันที่ปิดรอบแล้ว กรุณาเลือกวันอีกครั้ง</p>
       )}
@@ -2145,18 +2023,16 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
   const directory = useMemo(() => new Map(accounts.map((a) => [a.student_id, a])), [accounts]);
   const [panel, visit] = useState('ภาพรวม');
   const [revoking, setRevoking] = useState(false);
-  const sections = [
+  const panels = [
     ['ภาพรวม', Activity],
     ['ตารางกิจกรรม', CalendarPlus],
     ['ลงทะเบียน', Link2],
     ['ผู้เข้าร่วม', Users],
-    ['นักกีฬา', Medal],
     ['ผู้สแกน', ScanLine],
     ['Passcode', Ticket],
     ['ประวัติ', History],
     ['ตั้งค่า', Settings2],
   ] as const;
-  const panels = sections.filter(([name]) => e.sports || name !== 'นักกีฬา');
   function openPanel(name: string) {
     visit(name);
     go(0);
@@ -2166,8 +2042,6 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
     [id, select] = useState(''),
     [all, overview] = useState(true);
   const [faculty, filter] = useState(''),
-    [sport, game] = useState(''),
-    [cat, kind] = useState(''),
     [state, stateFilter] = useState('');
   const [query, search] = useState(''),
     [page, go] = useState(0);
@@ -2203,19 +2077,14 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
     .filter(
       (x) =>
         (!faculty || x.faculty === faculty) &&
-        (!sport || x.sports.includes(sport)) &&
-        (panel === 'นักกีฬา' ? x.cat === 2 : !cat || x.cat === Number(cat)) &&
         (!state || status(x.state, lookup(x.did), now) === state) &&
         (!query || (x.sid + ' ' + x.name).includes(query)),
     );
   const confirmed = people.filter((x) => ['BOOKED', 'IN', 'DONE'].includes(x.state));
   const present = people.filter((x) => x.arrived);
-  const nums = (list: Person[], label: string) => [
-    label,
-    ...[2, 1, 0].map((i) => list.filter((x) => !i || x.cat === i).length),
-  ];
+  const nums = (list: Person[], label: string) => [label, list.length];
   const metrics = [
-    ['สถานะ', 'นักกีฬา', 'ผู้ชม', 'รวม'],
+    ['สถานะ', 'ผู้เข้าร่วม'],
     nums(confirmed, 'ลงทะเบียนแล้ว'),
     nums(present, 'สแกนเข้าสะสม'),
     nums(
@@ -2233,10 +2102,6 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
     nums(
       people.filter((x) => x.state === 'IN' && closed(lookup(x.did), now)),
       'ไม่สแกนออก',
-    ),
-    nums(
-      people.filter((x) => x.state === 'PENDING'),
-      'รอรับรอง',
     ),
     nums(
       people.filter((x) => x.state === 'WAIT'),
@@ -2264,12 +2129,10 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
     ' แบบ';
   const counts = e.days
     .filter((b) => all || b.id === d.id)
-    .flatMap((b) =>
-      (b.split ? [1, 2] : [0]).map((pool) => {
-        const c = data.codes.find((x) => x.did === b.id && x.pool === pool);
-        return [b.day, poolName[pool], c?.total || 0, c?.issued || 0, (c?.total || 0) - (c?.issued || 0)];
-      }),
-    );
+    .map((b) => {
+      const c = data.codes.find((x) => x.did === b.id);
+      return [b.day, c?.total || 0, c?.issued || 0, (c?.total || 0) - (c?.issued || 0)];
+    });
   const capacity = e.days
     .filter((b) => all || b.id === d.id)
     .map((b) => {
@@ -2278,7 +2141,6 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
         b.day,
         b.venue,
         b.counts[0] + '/' + b.cap[0],
-        b.counts[1] + '/' + b.cap[1],
         registered.filter((x) => x.arrived).length,
         registered.filter((x) => x.state === 'DONE').length,
         registered.filter((x) => x.issued).length,
@@ -2286,15 +2148,13 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
       ];
     });
   const personRows = (p: Person[]) => [
-    ['วัน', 'รหัส', 'ชื่อ', 'คณะ', 'ปี', 'ประเภท', 'กีฬา', 'สถานะ', 'เข้า', 'สำเร็จ', 'ได้รหัส'],
+    ['วัน', 'รหัส', 'ชื่อ', 'คณะ', 'ปี', 'สถานะ', 'เข้า', 'สำเร็จ', 'ได้รหัส'],
     ...p.map((x) => [
       lookup(x.did).day,
       x.sid,
       x.name,
       x.faculty,
       x.year,
-      poolName[x.cat],
-      x.sports.join(', '),
       status(x.state, lookup(x.did), now),
       time(x.arrived),
       time(x.finished),
@@ -2311,10 +2171,7 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
   for (const x of present) unique.set(x.sid, { person: x, days: (unique.get(x.sid)?.days || 0) + 1 });
   const reports: Record<string, (number | string)[][]> = {
     สรุป: [...metrics, [satisfaction]],
-    รายวัน: [
-      ['วัน', 'สถานที่', 'ผู้ชม / รับ', 'นักกีฬา / รับ', 'มาร่วม', 'สำเร็จ', 'รับรหัส', 'รอรหัส'],
-      ...capacity,
-    ],
+    รายวัน: [['วัน', 'สถานที่', 'ผู้เข้าร่วม / รับ', 'มาร่วม', 'สำเร็จ', 'รับรหัส', 'รอรหัส'], ...capacity],
     รายชื่อ: personRows(people),
     ผู้เข้าร่วมไม่ซ้ำ: [
       ['รหัส', 'ชื่อ', 'คณะ', 'ชั้นปี', 'จำนวนวัน'],
@@ -2324,7 +2181,7 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
       ['กลุ่ม', 'คน-วัน', 'คนไม่ซ้ำ'],
       ...Array.from(groups, ([k, v]) => [k, v.length, new Set(v.map((x) => x.sid)).size]),
     ],
-    Passcode: [['วัน', 'กอง', 'นำเข้า', 'แจกแล้ว', 'เหลือ'], ...counts],
+    Passcode: [['วัน', 'นำเข้า', 'แจกแล้ว', 'เหลือ'], ...counts],
     ผู้สแกน: [
       ['วัน', 'รหัสบัญชี', 'ผู้สแกน', 'ประเภท', 'สำเร็จ', 'ซ้ำ', 'ไม่ผ่าน'],
       ...scanners.map((x) => [
@@ -2360,7 +2217,7 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
       const conditions = [
         all ? 'ทุกวัน' : date(d.day),
         ...(['สรุป', 'รายชื่อ', 'ผู้เข้าร่วมไม่ซ้ำ', 'คณะและชั้นปี'].includes(report)
-          ? [faculty, sport, poolName[+cat] && cat ? poolName[+cat] : '', state, query, summary]
+          ? [faculty, state, query, summary]
           : []),
       ]
         .filter(Boolean)
@@ -2495,7 +2352,7 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
               <span>{b.venue}</span>
               <span>
                 {local(b.starts).slice(11)} – {local(b.ends).slice(11)} ·{' '}
-                {closed(b, now) ? 'ปิดแล้ว' : 'ผู้สมัคร ' + (b.counts[0] + b.counts[1])}
+                {closed(b, now) ? 'ปิดแล้ว' : 'ผู้สมัคร ' + b.counts[0]}
               </span>
             </button>
           ))}
@@ -2508,13 +2365,9 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
         </details>
         <details open hidden={panel !== 'Passcode'}>
           <summary>เติม Passcode</summary>
-          <Imports d={d} run={act} initial="codes" />
+          <Imports d={d} run={act} />
         </details>
-        <details open hidden={panel !== 'นักกีฬา'}>
-          <summary>รับรองนักกีฬาจาก Excel</summary>
-          <Imports d={d} run={act} initial="roster" />
-        </details>
-        <details hidden={panel !== 'ผู้เข้าร่วม' && panel !== 'นักกีฬา'}>
+        <details hidden={panel !== 'ผู้เข้าร่วม'}>
           <summary>เพิ่มหรือแก้ไขผู้เข้าร่วมวันนี้</summary>
           <form
             onSubmit={(ev) => {
@@ -2527,7 +2380,6 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
                     date: d.day,
                     sid: String(f.get('sid')).trim(),
                     cat: Number(f.get('cat')),
-                    sports: f.getAll('sports'),
                   },
                 ],
               });
@@ -2539,10 +2391,9 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
                 <input name="sid" required />
               </label>
               <label>
-                ประเภท
+                การดำเนินการ
                 <select name="cat">
-                  <option value="1">ผู้ชม</option>
-                  {e.sports && <option value="2">รับรองนักกีฬา</option>}
+                  <option value="1">ลงทะเบียนผู้เข้าร่วม</option>
                   <option value="0">ยกเลิกการลงทะเบียน</option>
                 </select>
               </label>
@@ -2551,12 +2402,6 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
                 <input required name="reason" />
               </label>
             </div>
-            {d.sports.map((s) => (
-              <label key={s}>
-                <input type="checkbox" name="sports" value={s} />
-                {s}
-              </label>
-            ))}
             <button>บันทึกวันที่ {date(d.day)}</button>
           </form>
         </details>
@@ -2587,7 +2432,6 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
             <Assign
               key={d.id}
               d={d}
-              sports={e.sports}
               days={e.days}
               now={now}
               assignDays={assignDays}
@@ -2607,12 +2451,12 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
                 ev.preventDefault();
                 const destination = Object.fromEntries(new FormData(ev.currentTarget));
                 if (
-                  await confirmAction('โอนรหัสที่ยังไม่แจกทุกกองของวันนี้ไปกองที่เลือก?', {
+                  await confirmAction('โอนรหัสที่ยังไม่แจกทั้งหมดไปวันที่เลือก?', {
                     title: 'โอน Passcode',
                     accept: 'โอนรหัส',
                   })
                 )
-                  void act('transfer', { day: d.id, ...destination });
+                  void act('transfer', { day: d.id, pool: 0, ...destination });
               }}
             >
               <select aria-label="ปลายทาง" name="to">
@@ -2624,21 +2468,12 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
                     </option>
                   ))}
               </select>
-              <select name="pool" aria-label="กอง">
-                {poolName.map((s, i) => (
-                  <option key={i} value={i}>
-                    {s}
-                  </option>
-                ))}
-              </select>
               <button>โอนรหัสที่ยังไม่แจก</button>
             </form>
           </details>
         )}
       </div>
-      <article
-        hidden={!['ภาพรวม', 'ผู้เข้าร่วม', 'นักกีฬา', 'ประวัติ', 'ผู้สแกน', 'Passcode'].includes(panel)}
-      >
+      <article hidden={!['ภาพรวม', 'ผู้เข้าร่วม', 'ประวัติ', 'ผู้สแกน', 'Passcode'].includes(panel)}>
         <h3 className="ep-report-clock">
           <Clock3 size={16} /> <span>{all ? 'รวมทุกวัน' : date(d.day)} · </span> อัปเดตทุก 15 วินาที
         </h3>
@@ -2662,26 +2497,26 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
               key={d.id}
               title={e.title + ' · ' + date(d.day)}
             />
-            <Metrics items={metrics.slice(1, 9).map((row) => [String(row[0]), row[3]])} />
+            <Metrics items={metrics.slice(1, 9).map((row) => [String(row[0]), row[1]])} />
             <Analytics
               visits={present.map((x) => ({ time: x.arrived, faculty: x.faculty, day: lookup(x.did).day }))}
               total={confirmed.length}
               entered={present.length}
               complete={people.filter((x) => x.state === 'DONE').length}
               days={e.days.filter((b) => all || b.id === d.id).map((b) => b.day)}
-              codes={counts.reduce((v, r) => v + Number(r[2]), 0)}
-              issued={counts.reduce((v, r) => v + Number(r[3]), 0)}
+              codes={counts.reduce((v, r) => v + Number(r[1]), 0)}
+              issued={counts.reduce((v, r) => v + Number(r[2]), 0)}
             />
             <details>
               <summary>โควตาและรหัสรายวัน</summary>
               {capacity.map((row) => (
                 <small key={row[0]}>
-                  {row[0]} · ผู้ชม {row[2]} · นักกีฬา {row[3]} · สำเร็จ {row[5]} · รอรหัส {row[7]}
+                  {row[0]} · ผู้เข้าร่วม {row[2]} · สำเร็จ {row[4]} · รอรหัส {row[6]}
                 </small>
               ))}
               {counts.map((row) => (
                 <small key={row.join('/')}>
-                  {row[0]} · กอง{row[1]} เหลือ {row[4]} / {row[2]} รหัส
+                  {row[0]} · เหลือ {row[3]} / {row[1]} รหัส
                 </small>
               ))}
             </details>
@@ -2690,34 +2525,16 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
         {panel === 'Passcode' &&
           counts.map((row) => (
             <small key={row.join('/')}>
-              {row[0]} · กอง{row[1]} เหลือ {row[4]} / {row[2]} รหัส
+              {row[0]} · เหลือ {row[3]} / {row[1]} รหัส
             </small>
           ))}
-        <div hidden={!['ภาพรวม', 'ผู้เข้าร่วม', 'นักกีฬา'].includes(panel)}>
+        <div hidden={!['ภาพรวม', 'ผู้เข้าร่วม'].includes(panel)}>
           <div className="fields">
             {options(
               'ทุกคณะ',
               data.entries.map((x) => x.faculty),
               filter,
             )}
-            {options(
-              'ทุกกีฬา',
-              e.days.flatMap((x) => x.sports),
-              game,
-            )}
-            <select
-              aria-label="ประเภท"
-              disabled={panel === 'นักกีฬา'}
-              value={panel === 'นักกีฬา' ? '2' : cat}
-              onChange={(ev) => {
-                kind(ev.target.value);
-                go(0);
-              }}
-            >
-              <option value="">ทุกประเภท</option>
-              <option value="1">ผู้ชม</option>
-              <option value="2">นักกีฬา</option>
-            </select>
             {options(
               'ทุกสถานะ',
               data.entries.map((x) => status(x.state, lookup(x.did), now)),
@@ -2735,7 +2552,7 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
           <strong>{summary}</strong>
           <small>ตัวกรองรายชื่อใช้กับยอดเข้าร่วมเท่านั้น</small>
           <details>
-            <summary>ตารางแยกประเภท</summary>
+            <summary>ตารางสรุปตามสถานะ</summary>
             <div className="overflow-x-auto">
               <table>
                 <tbody>
@@ -2762,18 +2579,18 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
           <button onClick={() => void output(false)}>Excel</button>
         </nav>
       </article>
-      <details open hidden={panel !== 'ผู้เข้าร่วม' && panel !== 'นักกีฬา'}>
-        <summary>รายชื่อ / รับรอง / แก้ไข · {people.length} รายการ</summary>
+      <details open hidden={panel !== 'ผู้เข้าร่วม'}>
+        <summary>รายชื่อ / แก้ไข · {people.length} รายการ</summary>
         {people.slice(page * 25, page * 25 + 25).map((x) => {
           const b = lookup(x.did);
-          const change = async (category: number, sports: string[]) => {
+          const change = async (category: 0 | 1) => {
             const reason = await askText(x.name + ' · ' + date(b.day), {
               title: 'แก้ไขการเข้าร่วม',
               accept: 'บันทึกการแก้ไข',
               field: { label: 'เหตุผลที่แก้ไข', placeholder: 'ระบุเหตุผลเพื่อบันทึกในประวัติ' },
             });
             if (reason?.trim())
-              void act('edit', { rows: [{ sid: x.sid, date: b.day, cat: category, sports }], reason });
+              void act('edit', { rows: [{ sid: x.sid, date: b.day, cat: category }], reason });
           };
           return (
             <article key={x.did + x.sid}>
@@ -2781,34 +2598,17 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
                 {x.name} · {x.sid}
               </b>
               <small>
-                {x.faculty} · {date(b.day)} · {poolName[x.cat]} {x.sports.join(', ')} ·{' '}
-                {status(x.state, b, now)}
+                {x.faculty} · {date(b.day)} · {status(x.state, b, now)}
               </small>
               {!['IN', 'DONE'].includes(x.state) && (
                 <nav>
-                  {x.state === 'PENDING' && (
-                    <button onClick={() => change(2, x.sports)}>รับรองนักกีฬา</button>
-                  )}
-                  <button className="light" onClick={() => change(1, [])}>
-                    ลงเป็นผู้ชม
-                  </button>
-                  {e.sports && (
-                    <button
-                      className="light"
-                      onClick={async () => {
-                        const s = await askText('กีฬาในรอบนี้ · ' + b.sports.join(', '), {
-                          title: 'ปรับกีฬาของ ' + x.name,
-                          accept: 'ถัดไป',
-                          field: { label: 'กีฬา คั่นด้วยจุลภาค', placeholder: 'เช่น ฟุตบอล, วอลเลย์บอล' },
-                        });
-                        if (s) change(2, split(s));
-                      }}
-                    >
-                      ปรับกีฬา
+                  {['CANCEL', 'PENDING'].includes(x.state) && (
+                    <button className="light" onClick={() => change(1)}>
+                      ลงทะเบียนผู้เข้าร่วม
                     </button>
                   )}
                   {x.state !== 'CANCEL' && (
-                    <button className="light" onClick={() => change(0, [])}>
+                    <button className="light" onClick={() => change(0)}>
                       ยกเลิก
                     </button>
                   )}
@@ -2854,8 +2654,7 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
               {x.name} · {x.sid} · {x.enabled ? (x.online ? 'ออนไลน์' : 'ออฟไลน์') : 'ระงับแล้ว'}
             </b>
             <small>
-              {date(lookup(x.did).day)} · {x.faculty || 'ทุกคณะ'} · {x.sport || 'ทุกกีฬา'} ·{' '}
-              {x.cat ? poolName[x.cat] : 'ทุกกลุ่ม'}
+              {date(lookup(x.did).day)} · {x.faculty || 'ทุกคณะ'}
             </small>
             สำเร็จ {x.ok} · ซ้ำ {x.dup} · ไม่ผ่าน {x.fail}
             {x.enabled && (

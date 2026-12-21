@@ -29,15 +29,6 @@
   color: #005840;
   margin: 6px 0;
 }
-.ep-roles {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  background: #f2f3f7;
-  border-radius: 16px;
-  margin: 12px 0;
-  padding: 4px;
-}
 .ep-month {
   margin-bottom: 6px;
 }
@@ -185,17 +176,6 @@
   font-weight: 500;
   font-size: 0.85rem;
 }
-.ep-games {
-  display: grid;
-  gap: 8px;
-  margin: 10px 0;
-}
-.ep-games label {
-  background: #f3f6fa;
-  padding: 10px;
-  border-radius: 10px;
-  cursor: pointer;
-}
 .ep-chips {
   justify-content: flex-start;
   margin-top: 14px;
@@ -266,9 +246,6 @@
     color: #64748b;
     font-weight: 500;
   }
-  .ep-picker .ep-roles {
-    margin: 0 0 10px;
-  }
   .meet .ep-picker .ep-calendar-hint {
     margin: 0 0 10px;
     text-align: center;
@@ -282,7 +259,7 @@
   .ep-picker .ep-seat span:last-child {
     font-size: 0.8rem;
   }
-  .meet .ep-picker :is(.ep-roles, .ep-capacity) button {
+  .meet .ep-picker .ep-capacity button {
     font-size: 0.84rem;
   }
   .ep-picker .ep-days > span {
@@ -294,9 +271,7 @@
   }
   .ep-picker .ep-month[data-single='true'] button,
   .ep-legend span[data-present='false'],
-  .ep-picker .ep-tools[data-expanded='false'],
-  .meet .ep-picker .ep-sport-help[data-athlete='false'],
-  .ep-picker .ep-sport-help span {
+  .ep-picker .ep-tools[data-expanded='false'] {
     display: none;
   }
   .ep-picker .ep-month[data-single='true'] {
@@ -397,7 +372,7 @@
   }
   .ep-capacity {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
   .meet .ep-capacity button.ep-seat {

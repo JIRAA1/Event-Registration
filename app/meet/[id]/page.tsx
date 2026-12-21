@@ -15,7 +15,7 @@ import styles from './registration.module.css';
 
 type Info = Pick<
   Meet,
-  'title' | 'id' | 'published' | 'accepting' | 'banner' | 'description' | 'sports' | 'max_days'
+  'title' | 'id' | 'published' | 'accepting' | 'banner' | 'description' | 'max_days'
 > & {
   days: Pick<
     Meet['days'][number],
@@ -29,7 +29,6 @@ type Info = Pick<
     | 'closed'
     | 'cap'
     | 'counts'
-    | 'sports'
     | 'waitlist'
     | 'overflow'
   >[];
@@ -70,7 +69,7 @@ function RegistrationForm({ id }: { id: string }) {
         state: d.mine!.state,
         at: d.mine!.finished || d.mine!.arrived,
         ends: d.ends,
-        single: d.minutes[d.mine!.cat - 1] === -1,
+        single: d.minutes[0] === -1,
       })) || [],
     studentSession,
   );

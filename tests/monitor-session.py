@@ -76,7 +76,7 @@ def test_monitor(browser):
                 delayed.append(route)
                 return
             sports = [dict(id=SECOND, title='กีฬาภายในมหาวิทยาลัยราชภัฏพระนครศรีอยุธยา ประจำปีการศึกษา 2569',
-                           accepting=True, max_days=16, sports=True, days=sports_days)] if student else []
+                           accepting=True, max_days=16, sports=False, days=sports_days)] if student else []
             data = dict(ticket='mock-day') if action == 'qr' else dict(events=sports, time='2026-12-01T10:00:00Z')
         if method == 'issue_location_qr':
             data = dict(success=True, token='demo-ticket', ttl_ms=25000, mode='CHECKIN')
@@ -200,9 +200,9 @@ def test_monitor(browser):
 
     # Two valid tickets on the same phone. Hold the daily RPC to test the loading frame.
     sports_days.extend(dict(
-        day=f'2026-12-{i:02d}', id=str(i), sports=['ฟุตบอล'], approved=[], minutes=[0, -1],
-        threshold=30, radius=100, cap=[600, 200], years=[2], hours=1, venue='สนามกีฬามหาวิทยาลัย',
-        counts=[387, 10], overflow=[False, False], opens='2026-11-01', closes='2026-11-30',
+        day=f'2026-12-{i:02d}', id=str(i), sports=['ฟุตบอล'], approved=[], minutes=[0, 0],
+        threshold=30, radius=100, cap=[800, 0], years=[2], hours=1, venue='สนามกีฬามหาวิทยาลัย',
+        counts=[387, 0], overflow=[False, False], opens='2026-11-01', closes='2026-11-30',
         edits='2026-11-30', starts=f'2026-12-{i:02d}T08:00:00Z', ends=f'2026-12-{i:02d}T17:00:00Z'
     ) for i in range(1, 17))
     sports_days[0]['mine'] = dict(cat=1, state='BOOKED', stamp='2026-11-20', sports=[])
@@ -259,6 +259,9 @@ def test_monitor(browser):
     page.locator('.meet-title').first.click()
     save = page.locator('.ep-picker .ep-save')
     save.wait_for()
+    seats = page.locator('.ep-picker .ep-seat')
+    assert seats.count() == 1 and 'ผู้เข้าร่วม' in seats.inner_text() and '800' in seats.inner_text()
+    assert not page.locator('.ep-roles, .ep-games').count()
     assert save.evaluate("e => getComputedStyle(e).position") == 'static'
     assert page.evaluate('document.documentElement.scrollWidth') == 320
     print('PASS sports ticket loading, rotation, full-screen return, mobile calendar and QR clearance')

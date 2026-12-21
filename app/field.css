@@ -1041,7 +1041,7 @@ html.field-dark .login-panel input {
   background: var(--field-alt) !important;
   color: var(--field-ink) !important;
 }
-.field-dark .meet :is(form, .ep-detail, .ep-games, .ep-roles, .ep-assign-preview, .save, .ep-days > span) {
+.field-dark .meet :is(form, .ep-detail, .ep-assign-preview, .save, .ep-days > span) {
   color: var(--field-ink) !important;
   background: var(--field-surface) !important;
   border-color: var(--field-line) !important;
@@ -1050,7 +1050,6 @@ html.field-dark .login-panel input {
   .meet
   :is(
     .ep-seat[aria-pressed='false'],
-    .ep-games label,
     .ep-month button,
     .ep-chips button,
     button[aria-pressed='false']:not([data-tone])

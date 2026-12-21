@@ -10,8 +10,6 @@ import {
   CircleCheck,
   Clock3,
   MapPin,
-  Trophy,
-  Users,
   X,
   ListChecks,
   SlidersHorizontal,
@@ -35,14 +33,13 @@ export type Schedule = Pick<
   | 'closed'
   | 'cap'
   | 'counts'
-  | 'sports'
   | 'waitlist'
   | 'overflow'
 > &
   Partial<Day>;
-type Choice = { cat: number; sports: string[]; date: string; stamp?: string };
+type Choice = { cat: 0 | 1; date: string; stamp?: string };
 type Props = {
-  event: Pick<Meet, 'sports' | 'max_days' | 'accepting'> & { days: Schedule[] };
+  event: Pick<Meet, 'max_days' | 'accepting'> & { days: Schedule[] };
   now: number;
   signed: boolean;
   preview?: boolean;
@@ -55,7 +52,6 @@ const fmt = (s: string, opt: Intl.DateTimeFormatOptions) =>
 const clock = (v: string) => fmt(v, { hour: '2-digit', minute: '2-digit' });
 const deadline = (v: string) => fmt(v, { dateStyle: 'short', timeStyle: 'short' });
 const booked = (d: Schedule) => !!d.mine && d.mine.state !== 'CANCEL';
-const labels = ['ผู้ชม', 'นักกีฬา'];
 const weekdays = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
 const legend = [
   ['free', 'ว่าง'],
@@ -71,12 +67,10 @@ const fixed = (d: Schedule, now: number) =>
   now < Date.parse(d.opens) ||
   now >= Date.parse(d.closes) ||
   !!(d.mine && (now >= Date.parse(d.edits) || ['IN', 'DONE'].includes(d.mine.state)));
-const full = (d: Schedule, i: number) =>
-  !d.overflow[i] && d.counts[i] >= d.cap[i] && !(d.mine?.cat === i + 1 && d.mine.state === 'BOOKED');
+const full = (d: Schedule) => !d.overflow[0] && d.counts[0] >= d.cap[0] && d.mine?.state !== 'BOOKED';
 
 export function DayPicker({ event: e, now, signed, preview, login, save, extra }: Props) {
   const days = e.days;
-  const [cat, setCat] = useState(1);
   const [focus, select] = useState(
     () =>
       days.find(
@@ -110,35 +104,28 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
   const choice = (x: Schedule): Choice =>
     (!conflict(x) && edits[x.day]) || {
       date: x.day,
-      cat: booked(x) ? x.mine!.cat : 0,
-      sports: x.mine?.sports || [],
+      cat: booked(x) ? 1 : 0,
       stamp: x.mine?.stamp || undefined,
     };
   const selected = days.filter((x) => choice(x).cat);
   const rows = Object.values(edits);
   const invalid = days.find((x) => {
     const v = edits[x.day];
-    return (
-      v &&
-      (conflict(x) ||
-        locked(x) ||
-        (v.cat === 2 && (!v.sports.length || v.sports.some((s) => !x.sports.includes(s)))) ||
-        (v.cat > 0 && full(x, v.cat - 1) && !x.waitlist))
-    );
+    return v && (conflict(x) || locked(x) || (v.cat > 0 && full(x) && !x.waitlist));
   });
   const active = choice(d);
-  function update(x: Schedule, k: number, sports: string[], next = { ...edits }) {
-    next[x.day] = { cat: k, date: x.day, sports, stamp: x.mine?.stamp || undefined };
+  function update(x: Schedule, next = { ...edits }) {
+    next[x.day] = { cat: 1, date: x.day, stamp: x.mine?.stamp || undefined };
     return next;
   }
-  function pick(x: Schedule, k: number) {
+  function pick(x: Schedule) {
     if (locked(x) || preview) return;
     if (!choice(x).cat && selected.length >= e.max_days) {
       tell('เลือกได้สูงสุด ' + e.max_days + ' วัน กรุณาเอาวันอื่นออกก่อน');
       return;
     }
-    if (full(x, k - 1) && !x.waitlist) return;
-    change(update(x, k, k === 2 && choice(x).cat === 2 ? choice(x).sports : []));
+    if (full(x) && !x.waitlist) return;
+    change(update(x));
     tell('');
   }
   function resetDay(day: string) {
@@ -155,7 +142,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
     if (pending.current || preview || locked(x) || conflict(x)) return;
     if (!booked(x)) {
       if (choice(x).cat) resetDay(x.day);
-      else pick(x, cat);
+      else pick(x);
       return;
     }
     if (!signed) return;
@@ -168,8 +155,8 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
       }))
     )
       return;
-    // Submit only this booking, leaving other dates (including incomplete sports choices) untouched.
-    if (await persist([{ date: x.day, cat: 0, sports: [], stamp: x.mine?.stamp }])) {
+    // Cancel this booking without submitting pending selections for other dates.
+    if (await persist([{ date: x.day, cat: 0, stamp: x.mine?.stamp }])) {
       resetDay(x.day);
       tell('ยกเลิกวันที่ ' + date + ' แล้ว');
     }
@@ -179,26 +166,19 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
     let left = e.max_days - selected.length;
     for (const x of days) {
       if (left <= 0) break;
-      if (locked(x) || choice(x).cat || booked(x) || full(x, cat - 1)) continue;
-      update(x, cat, cat === 2 ? active.sports.filter((s) => x.sports.includes(s)) : [], next);
+      if (locked(x) || choice(x).cat || booked(x) || full(x)) continue;
+      update(x, next);
       left--;
     }
     change(next);
-    tell(
-      cat === 2 ? 'ตรวจสอบชนิดกีฬาให้ครบทุกวันที่เลือก' : 'เลือกเฉพาะวันที่มีที่ว่าง ตามจำนวนวันที่สมัครได้',
-    );
+    tell('เลือกเฉพาะวันที่มีที่ว่าง ตามจำนวนวันที่สมัครได้');
   }
   function tone(x: Schedule): (typeof legend)[number][0] {
     if (edits[x.day] && !conflict(x)) return 'picked';
     if (booked(x)) return 'mine';
     if (locked(x)) return 'off';
-    if (full(x, cat - 1)) return 'full';
-    if (
-      !x.overflow[cat - 1] &&
-      x.counts[cat - 1] < x.cap[cat - 1] &&
-      x.counts[cat - 1] > x.cap[cat - 1] * 0.8
-    )
-      return 'low';
+    if (full(x)) return 'full';
+    if (!x.overflow[0] && x.counts[0] < x.cap[0] && x.counts[0] > x.cap[0] * 0.8) return 'low';
     return 'free';
   }
   async function confirmDays() {
@@ -211,7 +191,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
       tell(
         conflict(invalid)
           ? 'พบใบสมัครเดิม กรุณาตรวจสอบและคืนค่าหรือเลือกใหม่'
-          : 'ตรวจสอบวัน เวลา ที่ว่าง และชนิดกีฬาของวันที่แสดง',
+          : 'ตรวจสอบวัน เวลา และที่ว่างของวันที่แสดง',
       );
       return;
     }
@@ -246,24 +226,6 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
         </h2>
         <span>สูงสุด {e.max_days} วัน</span>
       </div>
-      {e.sports && (
-        <div className="ep-roles">
-          {[Users, Trophy].map((Icon, i) => (
-            <button
-              key={i}
-              type="button"
-              aria-pressed={cat === i + 1}
-              onClick={() => {
-                setCat(i + 1);
-                tell('');
-              }}
-            >
-              <Icon size={19} />
-              {labels[i]}
-            </button>
-          ))}
-        </div>
-      )}
       {!preview && e.accepting && (
         <small className="ep-calendar-hint">แตะวันเพื่อเลือก แตะซ้ำเพื่อเอาออก</small>
       )}
@@ -306,7 +268,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
                 const t = tone(x),
                   visible =
                     filter === 'all' ||
-                    (filter === 'mine' ? booked(x) : !locked(x) && (!full(x, cat - 1) || !!edits[x.day]));
+                    (filter === 'mine' ? booked(x) : !locked(x) && (!full(x) || !!edits[x.day]));
                 const state = legend.find((l) => l[0] === t)![1];
                 let action = '';
                 if (!preview && !locked(x) && !conflict(x)) {
@@ -375,12 +337,6 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
             )}
           </div>
           {filter === 'mine' && !days.some(booked) && <small>ยังไม่ได้สมัครกิจกรรมนี้</small>}
-          {e.sports && (
-            <small className="ep-sport-help" data-athlete={cat === 2 || active.cat === 2}>
-              <span>เลือกประเภทก่อนแตะวัน เปลี่ยนประเภทแยกแต่ละวันได้ </span>
-              นักกีฬาต้องได้รับการรับรองก่อนสแกน
-            </small>
-          )}
         </div>
         <article className="ep-detail" ref={detail}>
           <h3>{fmt(d.day, { dateStyle: 'full' })}</h3>
@@ -415,72 +371,32 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
                   : 'ปิดรับ ' + deadline(d.closes) + ' · แก้ไขถึง ' + deadline(d.edits)}
           </small>
           <div className="ep-capacity">
-            {labels.slice(0, e.sports ? 2 : 1).map((label, i) => {
-              const free = d.cap[i] - d.counts[i];
-              return (
-                <button
-                  type="button"
-                  className="ep-seat"
-                  key={i}
-                  aria-pressed={active.cat === i + 1}
-                  disabled={preview || locked(d) || (full(d, i) && !d.waitlist)}
-                  onClick={() => {
-                    setCat(i + 1);
-                    pick(d, i + 1);
-                  }}
-                >
-                  <span>
-                    {label} {active.cat === i + 1 && <Check size={15} />}
-                  </span>
-                  <b>
-                    {d.counts[i]} / {d.cap[i]}
-                  </b>
-                  <progress max={Math.max(1, d.cap[i])} value={d.counts[i]} aria-label={label} />
-                  <span>
-                    {free > 0
-                      ? 'เหลือ ' + free + ' ที่'
-                      : d.overflow[i]
-                        ? 'รับเกินได้'
-                        : d.waitlist && !locked(d)
-                          ? 'เต็ม · คิวสำรอง'
-                          : 'เต็ม'}
-                  </span>
-                </button>
-              );
-            })}
+            <button
+              type="button"
+              className="ep-seat"
+              aria-pressed={!!active.cat}
+              disabled={preview || locked(d) || (full(d) && !d.waitlist)}
+              onClick={() => void chooseDay(d)}
+            >
+              <span>ผู้เข้าร่วม {active.cat === 1 && <Check size={15} />}</span>
+              <b>
+                {d.counts[0]} / {d.cap[0]}
+              </b>
+              <progress max={Math.max(1, d.cap[0])} value={d.counts[0]} aria-label="ผู้เข้าร่วม" />
+              <span>
+                {d.counts[0] < d.cap[0]
+                  ? 'เหลือ ' + (d.cap[0] - d.counts[0]) + ' ที่'
+                  : d.overflow[0]
+                    ? 'รับเกินได้'
+                    : d.waitlist && !locked(d)
+                      ? 'เต็ม · คิวสำรอง'
+                      : 'เต็ม'}
+              </span>
+            </button>
           </div>
-          {e.sports && active.cat !== 2 && <small>{d.sports.join(' · ')}</small>}
-          {active.cat === 2 && (
-            <div className="ep-games">
-              <strong>เลือกกีฬา</strong>
-              {d.sports.map((game) => (
-                <label key={game}>
-                  <input
-                    type="checkbox"
-                    disabled={preview || locked(d)}
-                    checked={active.sports.includes(game)}
-                    onChange={(ev) =>
-                      change(
-                        update(
-                          d,
-                          2,
-                          ev.target.checked
-                            ? [...active.sports, game]
-                            : active.sports.filter((s) => s !== game),
-                        ),
-                      )
-                    }
-                  />
-                  {game} {d.approved?.includes(game) && '✓'}
-                </label>
-              ))}
-            </div>
-          )}
           {edits[d.day] && (
             <small>
-              {conflict(d)
-                ? 'พบรายการเดิม โปรดตรวจสอบก่อนบันทึก'
-                : 'รอบันทึก · ' + (active.cat === 1 ? 'ผู้ชม' : active.sports.join(', ') || 'กรุณาเลือกกีฬา')}
+              {conflict(d) ? 'พบรายการเดิม โปรดตรวจสอบก่อนบันทึก' : 'เลือกวันนี้แล้ว · รอยืนยันการลงทะเบียน'}
             </small>
           )}
         </article>
@@ -489,7 +405,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
         <div className="ep-chips">
           {selected.map((x) => (
             <button key={x.day} type="button" className="light" onClick={() => select(x.day)}>
-              {fmt(x.day, { day: 'numeric', month: 'short' })} · {labels[choice(x).cat - 1]}
+              {fmt(x.day, { day: 'numeric', month: 'short' })}
             </button>
           ))}
         </div>

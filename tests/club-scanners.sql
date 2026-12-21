@@ -41,10 +41,10 @@ begin
   insert into meet.events(title,sports,max_days,daily_feedback,published) values('Lab',true,2,false,true) returning id into ev;
   insert into meet.days(eid,day,venue,sports,opens,closes,edits,starts,ends,cap,overflow,minutes,hours,years,waitlist,split,radius,threshold)
     select ev,dt,'Lab',array['บอล'],dt-1,dt+time '23:00',dt+time '22:00',dt,dt+time '23:59:59.999',
-      array[5,5],array[false,false],array[-1,-1],1,array[2],false,false,100,30
+      array[10,0],array[false,false],array[-1,0],1,array[2],false,false,100,30
     from (values(current_date),(current_date+1)) t(dt);
   select id into did from meet.days where eid=ev and day=current_date;
-  assignment:=jsonb_build_object('event',ev,'day',did,'sid','club-test','cat',2,'since',now()-interval '1 hour','until',now()+interval '1 hour');
+  assignment:=jsonb_build_object('event',ev,'day',did,'sid','club-test','cat',1,'since',now()-interval '1 hour','until',now()+interval '1 hour');
   assert meet_api(tok,'list')->'events'='[]'::jsonb;
   foreach op in array array['assign','report','book','qr','history','scan'] loop
     denied:=false;
@@ -61,15 +61,15 @@ begin
   end;
   assert denied;
   perform meet_api(admin_token,'assign',assignment);
-  assert exists(select from meet.assignments a where a.actor=club and a.faculty=fac and a.cat=2);
+  assert exists(select from meet.assignments a where a.actor=club and a.faculty=fac and a.cat=1);
   result:=meet_api(tok,'list');
   assert jsonb_array_length(result->'events')=1 and jsonb_array_length(result#>'{events,0,days}')=1;
   assert result#>>'{events,0,days,0,scanner}'='true';
   insert into users(student_id,full_name,faculty,study_year,enrollment_year,password_hash)
-    values('69001234','Lab athlete',fac,2,2568,crypt('lab-student',gen_salt('bf'))) returning id into student;
+    values('69001234','Lab participant',fac,2,2568,crypt('lab-student',gen_salt('bf'))) returning id into student;
   student_tok:=login_workspace('69001234','lab-student',repeat('b',64))->>'session_token';
   select id into strict sid from app_sessions where user_id=student and token_hash=encode(digest(student_tok,'sha256'),'hex');
-  insert into meet.entries(did,uid,cat,sports,state) values(did,student,2,array['บอล'],'BOOKED');
+  insert into meet.entries(did,uid,cat,sports,state) values(did,student,1,'{}','BOOKED');
   fix:=jsonb_build_object('lat',14.35,'lon',100.56,'accuracy',5,'timestamp',extract(epoch from clock_timestamp())*1000);
   -- Put now just outside the regular hours without crossing Bangkok midnight.
   select * into before_day from meet.days where id=did;
@@ -106,7 +106,7 @@ begin
   insert into users(student_id,password_hash,full_name,faculty,role,enrollment_year)
     values('student-help','unused','Student helper',fac,'STUDENT',2568) returning id into admin_id;
   insert into app_sessions(user_id,token_hash,expires_at) values(admin_id,encode(digest('helper','sha256'),'hex'),now()+interval '1 hour');
-  insert into meet.assignments(did,actor,cat,since,until_at) values(did,admin_id,2,now()-interval '1 hour',now()+interval '1 hour');
+  insert into meet.assignments(did,actor,cat,since,until_at) values(did,admin_id,1,now()-interval '1 hour',now()+interval '1 hour');
   result:=meet_api('helper','scan',payload||'{"reason":"checked card"}');
   assert result->>'error' like 'GPS%',result::text;
   result:=meet_api(tok,'scan',payload||'{"reason":"checked card"}');
@@ -116,7 +116,7 @@ begin
   assert not (select used from meet.tickets where meet.tickets.ticket=(payload->>'ticket')::uuid);
   result:=meet_api(tok,'scan',payload||jsonb_build_object('fix',fix||'{"lat":14.36}'));
   assert (result->>'distance')::int > 100 and result ? 'confirm';
-  assert result->>'identity' like '%Lab athlete%';
+  assert result->>'identity' like '%Lab participant%';
   result:=meet_api(student_tok,'qr',jsonb_build_object('event',ev,'day',did,'device',repeat('b',64),'fix',fix));
   assert result->>'ticket'=payload->>'ticket' and (result->>'hold_ms')::int between 1 and 30000, result::text;
   assert (result->>'expires')::timestamptz=(select expires from meet.tickets where meet.tickets.ticket=(payload->>'ticket')::uuid);
@@ -174,50 +174,53 @@ begin
     values('Sixteen days',true,16,false,true) returning id into festival;
   insert into meet.days(eid,day,venue,sports,opens,closes,edits,starts,ends,cap,overflow,minutes,hours,years,waitlist,split,radius,threshold)
     select festival,dt,'Lab',array['บอล'],dt-2,dt-1,dt-1,dt+time '08:00',dt+time '17:00'+(i%3)*interval '1 hour',
-      array[5,5],array[false,false],array[-1,-1],1,array[2],false,false,100,30
+      array[10,0],array[false,false],array[-1,0],1,array[2],false,false,100,30
     from (select i,current_date+i dt from generate_series(1,16) i) x;
   select array_agg(id order by id) into days16 from meet.days where eid=festival;
   denied:=false;
-  begin perform meet_assign_days(tok,festival,days16,array[club],2);
+  begin perform meet_assign_days(tok,festival,days16,array[club],1);
   exception when raise_exception then denied:=true; end;
   assert denied;
   denied:=false;
-  begin perform meet_assign_days(admin_token,festival,days16,array[student],2);
+  begin perform meet_assign_days(admin_token,festival,days16,array[student],1);
   exception when raise_exception then denied:=true; end;
   assert denied;
   denied:=false;
-  begin perform meet_assign_days(admin_token,festival,days16||did,array[club],2);
+  begin perform meet_assign_days(admin_token,festival,days16||did,array[club],1);
   exception when raise_exception then denied:=true; end;
   assert denied;
   denied:=false;
-  begin perform meet_assign_days(admin_token,festival,days16,array[club,club],2);
+  begin perform meet_assign_days(admin_token,festival,days16,array[club,club],1);
   exception when raise_exception then denied:=true; end;
   assert denied;
-  denied:=false;
-  begin perform meet_assign_days(admin_token,festival,days16,array[club],2,'missing');
-  exception when raise_exception then denied:=true; end;
-  assert denied;
+  foreach op in array array['athlete','sport'] loop
+    denied:=false;
+    begin perform meet_assign_days(admin_token,festival,days16,array[club],
+      case when op='athlete' then 2 else 1 end,case when op='sport' then 'ball' else '' end);
+    exception when raise_exception then denied:=true; end;
+    assert denied;
+  end loop;
   update meet.days set closed=true where id=days16[16];
   denied:=false;
-  begin perform meet_assign_days(admin_token,festival,days16,array[club],2);
+  begin perform meet_assign_days(admin_token,festival,days16,array[club],1);
   exception when raise_exception then denied:=true; end;
   assert denied;
   assert not exists(select from meet.assignments a where a.did=any(days16));
   update meet.days set closed=false where id=days16[16];
-  result:=meet_assign_days(admin_token,festival,days16,array[club,staff_id],2,'บอล');
+  result:=meet_assign_days(admin_token,festival,days16,array[club,staff_id],1);
   assert result='{"added":32,"kept":0,"suspended":0}'::jsonb,result::text;
   assert (select count(*) from meet.assignments a join meet.days b on b.id=a.did
-    where b.eid=festival and a.since=b.starts and a.until_at=b.ends and a.enabled and a.cat=2
-    and a.sport='บอล' and ((a.actor=club and a.faculty=fac) or (a.actor=staff_id and a.faculty is null)))=32;
+    where b.eid=festival and a.since=b.starts and a.until_at=b.ends and a.enabled and a.cat=1
+    and a.sport is null and ((a.actor=club and a.faculty=fac) or (a.actor=staff_id and a.faculty is null)))=32;
   perform meet_api(admin_token,'assign',jsonb_build_object('event',festival,'day',days16[3],'sid','club-test','enabled',false));
-  result:=meet_assign_days(admin_token,festival,days16,array[club],0,'','',true);
+  result:=meet_assign_days(admin_token,festival,days16,array[club],1,'','',true);
   assert result='{"added":0,"kept":15,"suspended":1}'::jsonb,result::text;
-  assert (select count(*) from meet.assignments a where a.did=any(days16) and a.actor=club and a.enabled and a.cat=2 and a.faculty=fac)=15;
+  assert (select count(*) from meet.assignments a where a.did=any(days16) and a.actor=club and a.enabled and a.cat=1 and a.faculty=fac)=15;
   assert (select count(*) from meet.log l where l.eid=festival and action='assign')=33;
 
   -- Bulk revocation accepts only the exact active CLUB grants from this event.
   perform meet_api(admin_token,'assign',jsonb_build_object('event',festival,'day',days16[3],'sid','club-test',
-    'cat',2,'since',current_date,'until',current_date+20));
+    'cat',1,'since',current_date,'until',current_date+20));
   extra:=jsonb_build_object('event',festival,'day',days16[1],'role','STAFF','side','late','minutes',45,'previous',0);
   perform meet_api(admin_token,'scan_hours',extra);
   assert (select meet.scan_edge(b,'STAFF','late')=b.ends+interval '45 minutes'
@@ -270,7 +273,7 @@ begin
     values('Cross dates',true,2,false,true) returning id into festival;
   insert into meet.days(eid,day,venue,sports,opens,closes,edits,starts,ends,cap,overflow,minutes,hours,years,waitlist,split,radius,threshold)
     select festival,dt,'Lab',array['บอล'],dt-3,dt-2,dt-2,dt+time '08:00',dt+time '17:00',
-      array[5,5],array[false,false],array[-1,-1],1,array[2],false,false,100,30
+      array[10,0],array[false,false],array[-1,0],1,array[2],false,false,100,30
     from (values(current_date-1),(current_date+1)) t(dt);
   for cross_day in select * from meet.days where eid=festival order by day loop
     op:=case when cross_day.day<current_date then 'late' else 'early' end;
@@ -281,8 +284,8 @@ begin
     assert denied;
     extra:=extra||jsonb_build_object('edge',case when op='early' then cross_day.starts-interval '2 days' else cross_day.ends+interval '2 days' end);
     perform meet_api(admin_token,'scan_hours',extra);
-    perform meet_assign_days(admin_token,festival,array[cross_day.id],array[club],2);
-    insert into meet.entries(did,uid,cat,sports,state) values(cross_day.id,student,2,array['บอล'],'BOOKED');
+    perform meet_assign_days(admin_token,festival,array[cross_day.id],array[club],1);
+    insert into meet.entries(did,uid,cat,sports,state) values(cross_day.id,student,1,'{}','BOOKED');
     insert into meet.codes(code,did,pool) values('LAB-'||op,cross_day.id,0);
   end loop;
   for cross_day in select * from meet.days where eid=festival order by day loop

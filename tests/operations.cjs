@@ -21,6 +21,10 @@ async function test(){
 
   await db.query(sql);
  }
+ if(process.argv.includes('--meet')){
+   await db.query(fs.readFileSync('tests/club-scanners.sql','utf8'));
+   console.log('PASS club scanner permissions, bulk changes, GPS and scan windows');
+ }
  const first=async(sql,args)=>(await db.query(sql,args)).rows[0];
  const call=async(fn,...args)=>(await first('select '+fn+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') as value',args)).value;
  const {id:event}=await first("insert into events(title) values('demo') returning id");
