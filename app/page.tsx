@@ -103,6 +103,8 @@ export default function Home() {
   return <BrowserGate><EventPass /></BrowserGate>;
 }
 
+const CompetitionSchedule = dynamic(() => import('./competition-schedule'), { ssr: false });
+
 function EventPass() {
   const offlineScanner = !isSupabaseConfigured && process.env.NEXT_PUBLIC_OFFLINE_SCANNER === 'true';
   const [store, setStore] = useState<Store>(() => isSupabaseConfigured ? workspaceStore({}) : initialStore);
@@ -985,6 +987,7 @@ function EventPass() {
           <p>{user.full_name} · ชั้นปีที่ {user.study_year}</p>
         </header>
       )}
+      {user && sessionToken && workspaceReady && isSupabaseConfigured && !scannerOn && ['home','activities','scanner','admin'].includes(view) && <CompetitionSchedule key={user.id} token={sessionToken} role={user.role} />}
       {user && sessionToken && isSupabaseConfigured && !scannerOn && ['home','scanner','activities','qr','codes'].includes(view) && <Meets shortcut={view} key={user.id} role={user.role} token={sessionToken} stop={() => void stopScanner()} />}
       {view === 'scanner' && centralScanner && isSupabaseConfigured && <LocationAccess gps={gps} />}
       {secureScan.confirmation}
