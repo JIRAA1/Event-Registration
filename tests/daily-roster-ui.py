@@ -47,6 +47,10 @@ def run(browser):
                  title='กีฬาภายใน/มหาวิทยาลัย', max_days=16, daily_feedback=False)
     states = ['BOOKED', 'IN', 'DONE', 'WAIT', 'PENDING', 'CANCEL']
     failure = False
+    quota = dict(catalog=[dict(id='f', name='คณะทดสอบ', majors=[
+        dict(name='ภาษาไทย', aliases=['การศึกษา (วิชาเอกภาษาไทย)', 'ภาษาไทย (4 ปี)'])
+    ])], rules=[])
+    changes = []
 
     def intercept(route):
         q = route.request
@@ -67,7 +71,18 @@ def run(browser):
         elif method in ('competition_schedule', 'student_open_events', 'ops_history'):
             result = []
         elif method == 'meet_api':
-            if q.post_data_json['p_action'] == 'report':
+            action = q.post_data_json['p_action']
+            if action in ('quota_set', 'quota_view'):
+                if action == 'quota_set':
+                    v = q.post_data_json['p']
+                    changes.append(v)
+                    for target in v['before']:
+                        quota['rules'] = [r for r in quota['rules'] if r['did'] != target]
+                        if v['cap'] is not None:
+                            quota['rules'].append(dict(faculty_id='f', faculty='คณะทดสอบ', program=v['program'],
+                                did=target, cap=v['cap'], used=3))
+                result = quota
+            elif action == 'report':
                 result = dict(entries=[record(n, s, i) for n in [1, 2] for i, s in enumerate(states)],
                               scanners=[], log=[], codes=[], feedback=[])
             else:
@@ -153,6 +168,50 @@ def run(browser):
     card.get_by_role('button', name='โหลด Excel วันที่เลือก').click()
     card.get_by_role('alert').wait_for()
     assert card.get_by_role('button', name='โหลด Excel วันที่เลือก').is_enabled()
+    if '--quotas' in sys.argv:
+        p.set_viewport_size({'width': 375, 'height': 812})
+        menu.select_option('ลงทะเบียน')
+        p.get_by_role('button', name='กำหนดโควตาคณะและสาขา').click()
+        panel = p.locator('.ep-quotas')
+        panel.locator('select').nth(0).select_option('f')
+        panel.locator('select').nth(1).select_option('ภาษาไทย')
+        assert 'ภาษาไทย (4 ปี)' in panel.inner_text()
+        panel.get_by_role('spinbutton').fill('3')
+        panel.get_by_role('checkbox').check()
+        for width in [320, 375, 768, 1366]:
+            p.set_viewport_size({'width': width, 'height': 812})
+            p.wait_for_timeout(220)
+            assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'), width
+        panel.get_by_role('button', name='บันทึกโควตา').click()
+        p.get_by_role('dialog').get_by_role('button', name='บันทึกโควตา').click()
+        panel.locator('.ep-quota-line').wait_for()
+        assert 'เต็มแล้ว' in panel.inner_text()
+        assert changes[0]['all'] and len(changes[0]['before']) == 16 and changes[0]['program'] == 'ภาษาไทย'
+        panel.get_by_role('spinbutton').fill('')
+        panel.get_by_role('button', name='บันทึกโควตา').click()
+        p.get_by_role('dialog').get_by_role('button', name='บันทึกโควตา').click()
+        panel.locator('.ep-quota-line').wait_for(state='detached')
+        assert changes[1]['cap'] is None and changes[1]['before'] == {'3': 3}
+        account.update(role='STUDENT', study_year=2, faculty='คณะทดสอบ', major='ภาษาไทย')
+        for d in days:
+            d.update(closed=False, opens='2098-12-01', closes='2099-01-01T12:30:00+07:00', waitlist=True,
+                     edits='2099-01-01T12:00:00+07:00', overflow=[True, False])
+        for n,kind in enumerate(['major','faculty']):
+            days[n]['limits'] = [dict(kind=kind, cap=3, used=3, name='ภาษาไทย' if not n else 'คณะทดสอบ')]
+        p.evaluate("u=>sessionStorage.setItem('aru-user-v1',JSON.stringify(u))", account)
+        p.set_viewport_size({'width': 375, 'height': 812})
+        p.reload()
+        p.locator('.meet-title').first.click()
+        days_ui = p.locator('.ep-days button')
+        for i,t in enumerate(['โควตาสาขาเต็มแล้ว','โควตาคณะเต็มแล้ว']):
+            days_ui.nth(i).click()
+            assert p.locator('.ep-seat').is_disabled() and t in p.locator('.ep-seat').inner_text()
+            assert days_ui.nth(i).get_attribute('aria-pressed') == 'false'
+        p.get_by_role('button', name='ตัวเลือก', exact=True).click()
+        p.get_by_role('button', name='เลือกวันที่ว่างทั้งหมด').click()
+        assert days_ui.nth(2).get_attribute('aria-pressed') == 'true'
+        assert all(days_ui.nth(i).get_attribute('aria-pressed') == 'false' for i in [0,1])
+        print('PASS admin and student quotas, all dates, unlimited, blocked groups, select all, responsive')
     assert not errors, errors
     p.close()
     print('PASS daily XLSX, 16 dates, filters, leading zeros, Bangkok, optional phone, error recovery, layout')

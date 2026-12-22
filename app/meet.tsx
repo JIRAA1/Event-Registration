@@ -20,6 +20,7 @@ import { LocationAccess, useLocationAccess } from './location-access';
 import type { Html5Qrcode } from 'html5-qrcode';
 import { MobileSection } from './mobile-section';
 import { MeetShare } from './meet-share';
+import { MeetQuotas } from './meet-quotas';
 import { DayPicker } from './day-picker';
 import { ScanHours } from './scan-hours';
 import { RevokeClub } from './revoke-club';
@@ -31,6 +32,7 @@ import { CameraTools } from './camera-tools';
 import {
   Activity,
   FileSpreadsheet,
+  Landmark,
   Users,
   CalendarPlus,
   Link2,
@@ -78,6 +80,8 @@ type Day = {
   starts: string;
   ends: string;
   counts: number[];
+  has_limits?: boolean;
+  limits?: { kind: 'faculty' | 'major' | 'unknown'; name: string; used: number; cap: number }[] | null;
   scan_start?: string;
   scan_end?: string;
   scan_extra?: Record<string, number | boolean>;
@@ -387,6 +391,7 @@ export default function Meets({
       return true;
     } catch (err) {
       (onError ?? tell)(message(err));
+      if (action === 'book') await reload();
       return false;
     } finally {
       wait(false);
@@ -2083,6 +2088,7 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
     ['ภาพรวม', Activity],
     ['ตารางกิจกรรม', CalendarPlus],
     ['ลงทะเบียน', Link2],
+    ['โควตา', Landmark],
     ['ผู้เข้าร่วม', Users],
     ['ผู้สแกน', ScanLine],
     ['Passcode', Ticket],
@@ -2398,8 +2404,21 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
         />
       )}
       <div hidden={panel !== 'ลงทะเบียน'}>
+        <button type="button" className="light mt-3" onClick={() => openPanel('โควตา')}>
+          <Landmark size={16}/> กำหนดโควตาคณะและสาขา
+        </button>
         <MeetShare key={e.id} event={e} run={act} />
       </div>
+      {panel === 'โควตา' && (
+        <MeetQuotas
+          key={'quota-' + d.id}
+          token={token}
+          event={e}
+          day={d}
+          request={api}
+          refresh={() => void fetchData()}
+        />
+      )}
       {panel === 'ตารางกิจกรรม' && (
         <div className="ep-schedule">
           {e.days.map((b) => (

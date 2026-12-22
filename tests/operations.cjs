@@ -21,6 +21,7 @@ async function test(){
 
   await db.query(sql);
  }
+ if(process.argv.includes('--quotas')) return await require('./quotas.cjs')({...opts,database:name});
  if(process.argv.includes('--meet') || process.argv.includes('--roster')){
    await db.query(fs.readFileSync('tests/daily-roster.sql','utf8'));
    console.log('PASS daily roster scope, counts, roles, archive and private fields');
@@ -89,6 +90,7 @@ async function test(){
  assert.equal((await call('ops_history',ADMIN,event)).length,0);
  console.log('PASS',result.attendance,result.feedback);
  if(process.argv.includes('--meet'))await require('./meet.cjs')({db,call,ADMIN,STAFF,opts:{...opts,database:name}});
+ if(process.argv.includes('--meet'))await require('./quotas.cjs')({...opts,database:name});
  }finally{await lab.end();await db.query('drop database '+name)}
  }finally{await db.end()}
 }

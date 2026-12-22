@@ -67,7 +67,16 @@ const fixed = (d: Schedule, now: number) =>
   now < Date.parse(d.opens) ||
   now >= Date.parse(d.closes) ||
   !!(d.mine && (now >= Date.parse(d.edits) || ['IN', 'DONE'].includes(d.mine.state)));
-const full = (d: Schedule) => !d.overflow[0] && d.counts[0] >= d.cap[0] && d.mine?.state !== 'BOOKED';
+const quotaBlock = (d: Schedule) => {
+  if (booked(d)) return '';
+  const rule = d.limits?.find((r) => r.used >= r.cap);
+  if (!rule) return '';
+  if (rule.kind === 'unknown') return 'กรุณาติดต่อสตาฟเพื่อตรวจสอบคณะและสาขา';
+  return rule.kind === 'major' ? 'โควตาสาขาเต็มแล้ว' : 'โควตาคณะเต็มแล้ว';
+};
+const full = (d: Schedule) =>
+  !!quotaBlock(d) || (!d.overflow[0] && d.counts[0] >= d.cap[0] && d.mine?.state !== 'BOOKED');
+const unavailable = (d: Schedule) => !!quotaBlock(d) || (full(d) && !d.waitlist);
 
 export function DayPicker({ event: e, now, signed, preview, login, save, extra }: Props) {
   const days = e.days;
@@ -111,7 +120,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
   const rows = Object.values(edits);
   const invalid = days.find((x) => {
     const v = edits[x.day];
-    return v && (conflict(x) || locked(x) || (v.cat > 0 && full(x) && !x.waitlist));
+    return v && (conflict(x) || locked(x) || (v.cat > 0 && unavailable(x)));
   });
   const active = choice(d);
   function update(x: Schedule, next = { ...edits }) {
@@ -124,7 +133,10 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
       tell('เลือกได้สูงสุด ' + e.max_days + ' วัน กรุณาเอาวันอื่นออกก่อน');
       return;
     }
-    if (full(x) && !x.waitlist) return;
+    if (unavailable(x)) {
+      tell(quotaBlock(x) || 'ที่นั่งเต็มแล้ว');
+      return;
+    }
     change(update(x));
     tell('');
   }
@@ -191,7 +203,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
       tell(
         conflict(invalid)
           ? 'พบใบสมัครเดิม กรุณาตรวจสอบและคืนค่าหรือเลือกใหม่'
-          : 'ตรวจสอบวัน เวลา และที่ว่างของวันที่แสดง',
+          : quotaBlock(invalid) || 'ตรวจสอบวัน เวลา และที่ว่างของวันที่แสดง',
       );
       return;
     }
@@ -356,7 +368,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
               </small>
             )}
           {extra?.(d)}
-          {edits[d.day] && (conflict(d) || locked(d)) && (
+          {edits[d.day] && (conflict(d) || locked(d) || unavailable(d)) && (
             <button className="light" onClick={() => resetDay(d.day)}>
               คืนค่าใบสมัครวันนี้
             </button>
@@ -375,7 +387,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
               type="button"
               className="ep-seat"
               aria-pressed={!!active.cat}
-              disabled={preview || locked(d) || (full(d) && !d.waitlist)}
+              disabled={preview || locked(d) || (!booked(d) && unavailable(d) && !edits[d.day])}
               onClick={() => void chooseDay(d)}
             >
               <span>ผู้เข้าร่วม {active.cat === 1 && <Check size={15} />}</span>
@@ -384,19 +396,26 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
               </b>
               <progress max={Math.max(1, d.cap[0])} value={d.counts[0]} aria-label="ผู้เข้าร่วม" />
               <span>
-                {d.counts[0] < d.cap[0]
+                {quotaBlock(d) || (d.counts[0] < d.cap[0]
                   ? 'เหลือ ' + (d.cap[0] - d.counts[0]) + ' ที่'
                   : d.overflow[0]
                     ? 'รับเกินได้'
                     : d.waitlist && !locked(d)
                       ? 'เต็ม · คิวสำรอง'
-                      : 'เต็ม'}
+                      : 'เต็ม')}
               </span>
             </button>
           </div>
+          {!signed && d.has_limits && <small>เข้าสู่ระบบเพื่อตรวจสอบโควตาคณะและสาขา</small>}
+          {d.limits?.filter((r) => r.kind !== 'unknown').map((r) => (
+            <div key={r.kind} className="ep-quota-balance" data-full={r.used >= r.cap}>
+              <span>{r.kind === 'major' ? 'สาขา' : ''}{r.name}</span>
+              <b>{r.used} / {r.cap} · {r.used >= r.cap ? 'เต็ม' : 'เหลือ ' + (r.cap - r.used) + ' ที่'}</b>
+            </div>
+          ))}
           {edits[d.day] && (
             <small>
-              {conflict(d) ? 'พบรายการเดิม โปรดตรวจสอบก่อนบันทึก' : 'เลือกวันนี้แล้ว · รอยืนยันการลงทะเบียน'}
+              {conflict(d) ? 'พบรายการเดิม โปรดตรวจสอบก่อนบันทึก' : quotaBlock(d) || 'เลือกวันนี้แล้ว · รอยืนยันการลงทะเบียน'}
             </small>
           )}
         </article>
