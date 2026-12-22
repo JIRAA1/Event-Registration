@@ -32,6 +32,53 @@
 .meet svg {
   flex-shrink: 0;
 }
+.meet .ep-roster {
+  margin-top: 12px;
+  padding: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  background: #f0fdfa;
+  border: 1px solid #99e3d7;
+  border-radius: 16px;
+}
+.meet .ep-roster h3 {
+  color: #115e59;
+  font-size: 1rem;
+}
+.meet .ep-roster label {
+  display: flex;
+  align-items: center;
+  font-size: 0.85rem;
+  min-height: 32px;
+}
+.meet .ep-roster-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1 1 300px;
+  max-width: 415px;
+  gap: 8px;
+}
+.meet .ep-roster-buttons button {
+  flex: 1 1 164px;
+  padding: 9px 10px;
+}
+.meet .ep-roster-buttons button:first-child {
+  background: #0f766e;
+}
+.meet .ep-roster > :is(small,p) {
+  flex-basis: 100%;
+  margin: 0;
+}
+.field-dark .meet .ep-roster {
+  background: #112b31;
+  border-color: #225553;
+}
+.field-dark .meet .ep-roster h3 {
+  color: #99f6e4;
+}
 .meet small {
   display: block;
   font-size: 0.85rem;

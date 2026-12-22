@@ -30,6 +30,7 @@ import './calendar.css';
 import { CameraTools } from './camera-tools';
 import {
   Activity,
+  FileSpreadsheet,
   Users,
   CalendarPlus,
   Link2,
@@ -161,7 +162,10 @@ const states: Record<string, string> = {
   DONE: 'เข้าร่วมสำเร็จ',
 };
 function status(state: string, d: Day, now: number) {
-  if (closed(d, now))
+  return entryStatus(state, closed(d, now));
+}
+function entryStatus(state: string, isClosed: boolean) {
+  if (isClosed)
     return (
       (
         {
@@ -2019,6 +2023,58 @@ function MoveToTrash({ event, data, run }: { event: Meet; data: Summary; run: Ru
   );
 }
 
+function RosterDownload({ token, event, day, count }: { token: string; event: Meet; day: Day; count: number }) {
+  const [phone, setPhone] = useState(false);
+  const [busy, setBusy] = useState<'day' | 'all'>();
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  async function download(scope: 'day' | 'all') {
+    if (busy) return;
+    setBusy(scope);
+    setNote('');
+    setError('');
+    try {
+      const { downloadRoster } = await import('./daily-roster');
+      const result = await downloadRoster(
+        token, event.id, event.days, scope === 'day' ? day.id : null, phone, entryStatus,
+      );
+      setNote(
+        scope === 'day'
+          ? 'ดาวน์โหลดแล้ว · ' + date(day.day) + ' · ' + result.count + ' คน'
+          : 'ดาวน์โหลดแล้ว · ' + result.count + ' รายการ · ' + result.unique + ' คนไม่ซ้ำ',
+      );
+    } catch (err) {
+      setError('ดาวน์โหลดไม่ได้ · ' + message(err));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+  return (
+    <section className="ep-roster" aria-label="รายชื่อผู้ลงทะเบียน" aria-busy={!!busy}>
+      <div>
+        <h3><FileSpreadsheet size={19} />รายชื่อผู้ลงทะเบียน</h3>
+        <small>{date(day.day)} · {count} คน · เฉพาะผู้ได้ที่นั่งทุกคณะ</small>
+        <label>
+          <input type="checkbox" checked={phone} disabled={!!busy} onChange={(e) => setPhone(e.target.checked)} />
+          รวมเบอร์โทรศัพท์ (ถ้ามี)
+        </label>
+      </div>
+      <div className="ep-roster-buttons">
+        <button type="button" disabled={!!busy} onClick={() => void download('day')}>
+          {busy === 'day' ? 'กำลังสร้างไฟล์…' : 'โหลด Excel วันที่เลือก'}
+        </button>
+        {event.days.length > 1 && (
+          <button type="button" className="light" disabled={!!busy} onClick={() => void download('all')}>
+            {busy === 'all' ? 'กำลังสร้างไฟล์…' : 'โหลดทุกวันแยกชีต'}
+          </button>
+        )}
+      </div>
+      {note && <small role="status">{note}</small>}
+      {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}
+
 function Admin({ event: e, token, run, now, accounts, faculties, assign, assignDays }: Props & ScannerTools) {
   const directory = useMemo(() => new Map(accounts.map((a) => [a.student_id, a])), [accounts]);
   const [panel, visit] = useState('ภาพรวม');
@@ -2080,7 +2136,8 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
         (!state || status(x.state, lookup(x.did), now) === state) &&
         (!query || (x.sid + ' ' + x.name).includes(query)),
     );
-  const confirmed = people.filter((x) => ['BOOKED', 'IN', 'DONE'].includes(x.state));
+  const hasSeat = (x: Person) => ['BOOKED', 'IN', 'DONE'].includes(x.state);
+  const confirmed = people.filter(hasSeat);
   const present = people.filter((x) => x.arrived);
   const nums = (list: Person[], label: string) => [label, list.length];
   const metrics = [
@@ -2314,10 +2371,7 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
           </button>
         ))}
       </div>
-      <div hidden={panel !== 'ลงทะเบียน'}>
-        <MeetShare key={e.id} event={e} run={act} />
-      </div>
-      <label className="ep-day-choice" hidden={panel === 'ลงทะเบียน'}>
+      <label className="ep-day-choice">
         วันสำหรับจัดการ
         <select
           value={d.id}
@@ -2334,6 +2388,18 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
           ))}
         </select>
       </label>
+      {['ลงทะเบียน', 'ผู้เข้าร่วม', 'ภาพรวม'].includes(panel) && (
+        <RosterDownload
+          key={'roster-' + d.id}
+          token={token}
+          event={e}
+          day={d}
+          count={data.entries.filter((x) => x.did === d.id && hasSeat(x)).length}
+        />
+      )}
+      <div hidden={panel !== 'ลงทะเบียน'}>
+        <MeetShare key={e.id} event={e} run={act} />
+      </div>
       {panel === 'ตารางกิจกรรม' && (
         <div className="ep-schedule">
           {e.days.map((b) => (

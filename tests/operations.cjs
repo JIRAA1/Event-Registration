@@ -21,6 +21,11 @@ async function test(){
 
   await db.query(sql);
  }
+ if(process.argv.includes('--meet') || process.argv.includes('--roster')){
+   await db.query(fs.readFileSync('tests/daily-roster.sql','utf8'));
+   console.log('PASS daily roster scope, counts, roles, archive and private fields');
+   if(!process.argv.includes('--meet')) return;
+ }
  if(process.argv.includes('--meet') || process.argv.includes('--schedule')){
    await db.query(fs.readFileSync('tests/schedule.sql','utf8'));
    console.log('PASS competition dates, rights, publication, score, bye, batch deletion and restoration');
