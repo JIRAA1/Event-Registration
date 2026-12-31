@@ -298,6 +298,7 @@ export default function Meets({
           at: d.mine!.finished || d.mine!.arrived,
           ends: d.scan_end || d.ends,
           single: d.minutes[0] === -1,
+          code: d.mine!.code,
         })),
     ),
     role === 'STUDENT' ? token : '',
@@ -445,22 +446,38 @@ export default function Meets({
             )
             .sort((a, b) => ms(a.day.scan_start || a.day.starts) - ms(b.day.scan_start || b.day.starts))[0]
         : undefined;
-    const list = events.flatMap((e) =>
-      e.days
-        .filter((d) =>
-          shortcut === 'codes'
-            ? d.mine?.code
-            : !closed(d, now) &&
-              now >= ms(d.scan_start || d.starts) &&
-              ['BOOKED', 'IN'].includes(d.mine?.state || ''),
-        )
-        .map((day) => ({ e, day })),
-    );
+    const list = events
+      .flatMap((e) =>
+        e.days
+          .filter((d) =>
+            shortcut === 'codes'
+              ? Boolean(d.mine?.code || d.mine?.state === 'DONE')
+              : !closed(d, now) &&
+                now >= ms(d.scan_start || d.starts) &&
+                ['BOOKED', 'IN'].includes(d.mine?.state || ''),
+          )
+          .map((day) => ({ e, day })),
+      )
+      .sort((a, b) =>
+        shortcut === 'codes' ? b.day.day.localeCompare(a.day.day) : a.day.day.localeCompare(b.day.day),
+      );
+    const doneList =
+      shortcut === 'qr'
+        ? events
+            .flatMap((e) =>
+              e.days.filter((d) => d.mine?.state === 'DONE').map((day) => ({ e, day })),
+            )
+            .sort((a, b) => b.day.day.localeCompare(a.day.day))
+        : [];
     return (
       <section
         id={shortcut === 'qr' ? 'sports-tickets' : undefined}
         data-live={shortcut === 'qr' && list.length > 0}
-        className={shortcut === 'qr' && !list.length && !error ? 'meet ep-empty-qr' : 'meet mb-5'}
+        className={
+          shortcut === 'qr' && !list.length && !doneList.length && !error
+            ? 'meet ep-empty-qr'
+            : 'meet mb-5'
+        }
       >
         <h2>
           <Trophy size={20} /> หลายวันและกีฬา
@@ -479,7 +496,7 @@ export default function Meets({
             />
           </article>
         )}
-        {!list.length && !next && (
+        {!list.length && !next && !doneList.length && (
           <small>{shortcut === 'codes' ? 'ยังไม่มีรหัส' : 'ยังไม่มีรอบที่เปิดสแกน'}</small>
         )}
         {list.map(({ e, day }) => (
@@ -489,7 +506,22 @@ export default function Meets({
               {date(day.day)} · {day.venue} · {status(day.mine!.state, day, now)}
             </small>
             {shortcut === 'codes' ? (
-              <Code value={day.mine!.code!} />
+              <>
+                {(day.mine!.finished || day.mine!.arrived) && (
+                  <small>สแกนสำเร็จ {time(day.mine!.finished || day.mine!.arrived)}</small>
+                )}
+                {day.mine!.code ? (
+                  <Code value={day.mine!.code} />
+                ) : (
+                  <small>
+                    {day.mine!.limit_reached
+                      ? 'รับสิทธิ์ครบจำนวนครั้งแล้ว'
+                      : day.mine!.eligible
+                        ? 'รอจัดสรร Passcode'
+                        : 'ชั้นปีนี้ไม่มีสิทธิ์รับ Passcode'}
+                  </small>
+                )}
+              </>
             ) : (
               <>
                 <Countdown
@@ -517,6 +549,16 @@ export default function Meets({
             )}
           </article>
         ))}
+        {shortcut === 'qr' && doneList.length > 0 && (
+          <div className="ep-done-list">
+            <h3>
+              <CheckCircle2 size={18} /> สแกนสำเร็จแล้ว ({doneList.length} วัน)
+            </h3>
+            {doneList.map(({ e, day }) => (
+              <DoneDayRow key={day.id} title={e.title} day={day} />
+            ))}
+          </div>
+        )}
       </section>
     );
   }
@@ -611,6 +653,9 @@ export default function Meets({
               const tickets = mine.filter(
                 (b) => scanOpen(b, now) && ['BOOKED', 'IN'].includes(b.mine!.state),
               );
+              const doneDays = mine
+                .filter((b) => b.mine?.state === 'DONE')
+                .sort((a, b) => b.day.localeCompare(a.day));
               return (
                 <div key={e.id} className="meet-item">
                   <button
@@ -700,7 +745,17 @@ export default function Meets({
                         )}
                       </div>
                     ))}
-                  {today?.mine?.code && <Code value={today.mine.code} />}
+                  {role === 'STUDENT' && doneDays.length > 0 && (
+                    <div className="ep-done-list">
+                      <h3>
+                        <CheckCircle2 size={17} /> สแกนสำเร็จแล้ว ({doneDays.length} วัน)
+                      </h3>
+                      {doneDays.map((b) => (
+                        <DoneDayRow key={b.id} day={b} />
+                      ))}
+                    </div>
+                  )}
+                  {today?.mine?.code && today.mine.state !== 'DONE' && <Code value={today.mine.code} />}
                   {role === 'STUDENT' && mine.some((d) => d.mine?.state === 'IN' && !closed(d, now)) && (
                     <p>อย่าลืมสแกนออกก่อนปิดรอบ</p>
                   )}
@@ -791,6 +846,36 @@ function Workspace(props: Props & ScannerTools & {reports?:boolean}) {
     </>
   );
 }
+function DoneDayRow({ day, title }: { day: Day; title?: string }) {
+  const entry = day.mine!;
+  const stamp = entry.finished || entry.arrived;
+  return (
+    <div className="ep-done-day">
+      <div className="ep-done-head">
+        <CheckCircle2 size={16} />
+        <strong>
+          {title ? `${title} · ` : ''}
+          {date(day.day)}
+        </strong>
+      </div>
+      <small>
+        {day.venue}
+        {stamp ? ` · สแกนสำเร็จ ${time(stamp)}` : ''}
+      </small>
+      {entry.code ? (
+        <Code value={entry.code} />
+      ) : (
+        <small>
+          {entry.limit_reached
+            ? 'รับสิทธิ์ครบจำนวนครั้งแล้ว'
+            : entry.eligible
+              ? 'รอจัดสรร Passcode'
+              : 'ชั้นปีนี้ไม่มีสิทธิ์รับ Passcode'}
+        </small>
+      )}
+    </div>
+  );
+}
 function Code({ value }: { value: string }) {
   const [result, set] = useState('คัดลอก');
   return (
@@ -851,6 +936,9 @@ export function Booking({
               {r && <b className="ep-badge">{status(r.state, d, now)}</b>}
               {r && ['BOOKED', 'IN', 'DONE'].includes(r.state) && (
                 <DayProgress entry={r} single={d.minutes[0] === -1} ended={closed(d, now)} />
+              )}
+              {r?.state === 'DONE' && (r.finished || r.arrived) && (
+                <small>สแกนสำเร็จ {time(r.finished || r.arrived)}</small>
               )}
               {r?.code ? (
                 <Code value={r.code} />

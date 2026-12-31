@@ -152,6 +152,55 @@ html:has(
   margin-top: 22px;
   width: 100%;
 }
+.field-visit-code {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid #a7f3d0;
+  background: #ecfdf5;
+  color: #064e3b;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+.field-visit-code span {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.field-visit-code code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  user-select: all;
+  word-break: break-all;
+}
+.field-visit-code button {
+  margin-top: 0;
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #065f46;
+  border: 1px solid #6ee7b7;
+  font-size: 0.85rem;
+}
+.field-dark .field-visit-code {
+  background: #113833;
+  border-color: #2c7a6b;
+  color: #d1fae5;
+}
+.field-dark .field-visit-code button {
+  background: #164e46;
+  border-color: #34d399;
+  color: #ecfdf5;
+}
 .app-toast {
   overflow: hidden;
   overflow-wrap: anywhere;

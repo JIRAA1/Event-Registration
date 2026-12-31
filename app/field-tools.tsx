@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CheckCircle2, Clock3, Download, Moon, Sun, X, ShieldCheck } from 'lucide-react';
+import { Check, CheckCircle2, Clipboard, Clock3, Download, Moon, Sun, X, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
 export function useScreenAwake(active: boolean) {
@@ -282,16 +282,20 @@ export function EventClock({ token, id, edit = false }: { token: string; id: str
   );
 }
 
-type Notice = { event: string; phase: 'IN' | 'DONE' | 'OUT'; at?: string; ends?: string };
+type Notice = { event: string; phase: 'IN' | 'DONE' | 'OUT'; at?: string; ends?: string; code?: string };
 export function announceVisit(info: Notice) {
   window.dispatchEvent(new CustomEvent('field-visit', { detail: info }));
 }
 
 export function VisitNotice() {
   const [notice, set] = useState<Notice>();
+  const [copyState, setCopyState] = useState<'idle' | 'ok' | 'fail'>('idle');
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const show = (e: Event) => set((e as CustomEvent<Notice>).detail);
+    const show = (e: Event) => {
+      setCopyState('idle');
+      set((e as CustomEvent<Notice>).detail);
+    };
     window.addEventListener('field-visit', show);
     return () => window.removeEventListener('field-visit', show);
   }, []);
@@ -299,10 +303,10 @@ export function VisitNotice() {
     if (!notice) return;
     const node = ref.current!;
     node.showModal();
-    const timer = setTimeout(() => set(undefined), 5500);
+    const timer = notice.code && notice.phase !== 'IN' ? undefined : setTimeout(() => set(undefined), 5500);
     return () => {
       node.close();
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
     };
   }, [notice]);
   if (!notice) return null;
@@ -312,6 +316,17 @@ export function VisitNotice() {
       : notice.phase === 'OUT'
         ? 'สแกนออกสำเร็จ'
         : 'เข้าร่วมกิจกรรมสำเร็จ';
+  const showCode = notice.phase !== 'IN' && Boolean(notice.code);
+  const stamp = notice.at && Number.isFinite(Date.parse(notice.at))
+    ? new Intl.DateTimeFormat('th-TH', {
+        timeZone: 'Asia/Bangkok',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(Date.parse(notice.at))
+    : '';
   return (
     <dialog
       className="field-visit"
@@ -328,9 +343,31 @@ export function VisitNotice() {
       <h2>{label}</h2>
       <b>{notice.event}</b>
       <p>
-        <ShieldCheck size={16} /> บันทึกแล้ว{' '}
-        {notice.at && new Date(notice.at).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok' })}
+        <ShieldCheck size={16} /> บันทึกแล้ว {stamp}
       </p>
+      {showCode && (
+        <div className="field-visit-code">
+          <span>Passcode</span>
+          <code>{notice.code}</code>
+          <button
+            type="button"
+            onClick={() => {
+              if (!notice.code) return;
+              navigator.clipboard
+                ?.writeText(notice.code)
+                .then(() => setCopyState('ok'))
+                .catch(() => setCopyState('fail'));
+            }}
+          >
+            {copyState === 'ok' ? <Check size={16} /> : <Clipboard size={16} />}
+            {copyState === 'ok'
+              ? 'คัดลอกแล้ว'
+              : copyState === 'fail'
+                ? 'เลือกข้อความเพื่อคัดลอก'
+                : 'คัดลอก'}
+          </button>
+        </div>
+      )}
       {notice.phase === 'IN' && (
         <small>
           {notice.ends
@@ -352,7 +389,7 @@ export function VisitNotice() {
 }
 
 export function useVisits(
-  rows: { key: string; state: string; event: string; at?: string; ends?: string; single?: boolean }[],
+  rows: { key: string; state: string; event: string; at?: string; ends?: string; single?: boolean; code?: string }[],
   session: string,
 ) {
   const prev = useRef<{ session: string; states: Map<string, string> }>({ session: '', states: new Map() });
@@ -369,6 +406,7 @@ export function useVisits(
         phase: row.state === 'IN' ? 'IN' : row.single ? 'DONE' : 'OUT',
         at: row.at,
         ends: row.ends,
+        code: row.state === 'DONE' ? row.code : undefined,
       });
     }
   }, [rows, session]);
