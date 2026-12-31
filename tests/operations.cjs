@@ -21,6 +21,11 @@ async function test(){
 
   await db.query(sql);
  }
+ if(process.argv.includes('--meet') || process.argv.includes('--purge')){
+   await db.query(fs.readFileSync('tests/meet-trash.sql','utf8'));
+   console.log('PASS trash scope, preview, stale restore, permissions, permanent deletion and cascades');
+   if(!process.argv.includes('--meet')) return;
+ }
  if(process.argv.includes('--quotas')) return await require('./quotas.cjs')({...opts,database:name});
  if(process.argv.includes('--meet') || process.argv.includes('--roster')){
    await db.query(fs.readFileSync('tests/daily-roster.sql','utf8'));

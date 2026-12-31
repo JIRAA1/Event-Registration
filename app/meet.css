@@ -299,6 +299,33 @@
   padding: 12px 0;
   border-top: 1px solid #e2e8f0;
 }
+.meet .meet-bin-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 155px;
+}
+.meet-bin-entry input {
+  flex: none;
+}
+.meet .meet-bin-review {
+  max-height: 32dvh;
+  overflow-y: auto;
+  padding: 0 12px;
+  border: 1px solid #94a3b858;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.meet-bin-review li {
+  padding: 10px 0;
+}
+.meet-bin-review li + li {
+  border-top: 1px solid #94a3b858;
+}
+.meet .meet-trash dialog form {
+  grid-template-columns: minmax(0, 1fr);
+}
 .meet button.meet-remove {
   margin-left: auto;
   background: #fff;

@@ -51,6 +51,9 @@ def run(browser):
         dict(name='ภาษาไทย', aliases=['การศึกษา (วิชาเอกภาษาไทย)', 'ภาษาไทย (4 ปี)'])
     ])], rules=[])
     changes = []
+    trash = [dict(id=str(n), title='กิจกรรมทดสอบ', deleted='2098-12-0%dT10:00:00Z' % n)
+             for n in range(1, 5)] if '--trash' in sys.argv else []
+    purged = []
 
     def intercept(route):
         q = route.request
@@ -86,7 +89,19 @@ def run(browser):
                 result = dict(entries=[record(n, s, i) for n in [1, 2] for i, s in enumerate(states)],
                               scanners=[], log=[], codes=[], feedback=[])
             else:
-                result = dict(events=[event], time=NOW, trash=[])
+                result = dict(events=[event], time=NOW, trash=trash)
+        elif method == 'meet_empty_trash':
+            args = q.post_data_json
+            rows = args['p_items']
+            if args['p_confirm'] is None:
+                result = [dict(r, days=16, entries=10, codes=99, issued=3, fixtures=3, feedback=1) for r in rows]
+            else:
+                assert args['p_confirm'] == 'ลบถาวร ' + str(len(rows))
+                for r in rows:
+                    assert r['entries'] == 10
+                    trash.remove(next(item for item in trash if item['id'] == r['id']))
+                    purged.append(r['id'])
+                result = dict(removed=len(rows))
         elif method == 'meet_daily_roster':
             args = q.post_data_json
             requests.append(args)
@@ -110,6 +125,38 @@ def run(browser):
                   sessionStorage.setItem('aru-session-token','only-test');}""", account)
     p.reload()
     p.locator('select[aria-label="เมนูผู้ดูแลระบบ"]').select_option('multi')
+    if '--trash' in sys.argv:
+        bin_ui = p.locator('.meet-trash')
+        bin_ui.locator('summary').click()
+        dialog = bin_ui.locator('dialog')
+        confirm = dialog.get_by_role('button', name='ยืนยันลบถาวร')
+        bin_ui.get_by_role('button', name='ล้างถังขยะ').click()
+        dialog.wait_for()
+        assert dialog.locator('li').count() == 4
+        for w in [320, 375, 768, 1366]:
+            p.set_viewport_size({'width': w, 'height': 812})
+            p.wait_for_timeout(200)
+            assert dialog.evaluate('e=>e.scrollWidth<=e.clientWidth+1'), w
+        dialog.get_by_role('textbox').fill('ลบถาวร 2')
+        assert confirm.is_disabled()
+        dialog.get_by_role('button', name='ยกเลิก').click()
+        assert not purged
+        bin_ui.get_by_role('button', name='เลือก', exact=True).click()
+        bin_ui.get_by_role('checkbox').nth(1).check()
+        bin_ui.get_by_role('button', name='ลบถาวร (1)').click()
+        dialog.get_by_role('textbox').fill('ลบถาวร 1')
+        confirm.click()
+        bin_ui.locator('summary').filter(has_text='(3)').wait_for()
+        assert purged == ['2']
+        bin_ui.get_by_role('button', name='ล้างถังขยะ').click()
+        dialog.get_by_role('textbox').fill('ลบถาวร 3')
+        confirm.click()
+        bin_ui.locator('summary').filter(has_text='(0)').wait_for()
+        assert len(purged) == 4 and not errors, errors
+        assert p.locator('.meet-title').count() == 1
+        print('PASS admin trash review, cancel, wrong phrase, selected only, clear all, mobile and desktop')
+        p.close()
+        return
     p.locator('.meet-title').first.click()
     card = p.locator('.ep-roster')
     card.wait_for()

@@ -20,6 +20,7 @@ import { LocationAccess, useLocationAccess } from './location-access';
 import type { Html5Qrcode } from 'html5-qrcode';
 import { MobileSection } from './mobile-section';
 import { MeetShare } from './meet-share';
+import { MeetTrash, type RemovedMeet } from './meet-trash';
 import { MeetQuotas } from './meet-quotas';
 import { DayPicker } from './day-picker';
 import { ScanHours } from './scan-hours';
@@ -42,7 +43,6 @@ import {
   History,
   Camera,
   Trash2,
-  RotateCcw,
   RefreshCw,
 } from 'lucide-react';
 import { Station, LiveBoard, fetchBoard } from './field-live';
@@ -125,7 +125,6 @@ type ScannerTools = {
   faculties: { id: string; name: string }[];
   assign: (ids: string[], settings: Params, progress: (done: number) => void) => Promise<Map<string, string>>;
 };
-type RemovedMeet = { id: string; title: string; deleted: string };
 type Run = (action: string, p?: Params, onError?: (message: string) => void) => Promise<boolean>;
 type Props = {
   token: string;
@@ -552,42 +551,13 @@ export default function Meets({
       {busy && <LoadingMark overlay label="กำลังบันทึกข้อมูล" />}
       <fieldset disabled={busy}>
         {admin && !add && (
-          <details className="meet-trash">
-            <summary>
-              <Trash2 size={17} /> ถังขยะ ({trash.length})
-            </summary>
-            <small>
-              {trash.length
-                ? 'กู้คืนแล้วต้องเผยแพร่อีกครั้ง จึงจะเปิดลิงก์และสแกนได้'
-                : 'ยังไม่มีกิจกรรมในถังขยะ'}
-            </small>
-            {trash.map((record) => (
-              <div className="meet-removed" key={record.id}>
-                <div>
-                  <b>{record.title}</b>
-                  <small>ลบเมื่อ {time(record.deleted)}</small>
-                </div>
-                <button
-                  type="button"
-                  className="light"
-                  onClick={async () => {
-                    if (
-                      await confirmAction(
-                        'กู้คืน “' + record.title + '” เป็นฉบับร่างพร้อมข้อมูลเดิมหรือไม่?',
-                        {
-                          title: 'กู้คืนกิจกรรม',
-                          accept: 'กู้คืน',
-                        },
-                      )
-                    )
-                      void run('restore', { event: record.id, title: record.title });
-                  }}
-                >
-                  <RotateCcw size={16} /> กู้คืน
-                </button>
-              </div>
-            ))}
-          </details>
+          <MeetTrash
+            items={trash}
+            token={token}
+            reload={reload}
+            notify={tell}
+            restore={(record) => void run('restore', { event: record.id, title: record.title })}
+          />
         )}
         {add && <Editor run={run} />}
         {!add &&
