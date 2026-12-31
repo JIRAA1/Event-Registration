@@ -21,6 +21,11 @@ async function test(){
 
   await db.query(sql);
  }
+ if(process.argv.includes('--meet') || process.argv.includes('--choices')){
+   await db.query(fs.readFileSync('tests/event-choices.sql','utf8'));
+   console.log('PASS year changes, hours, limits, seats, permissions and conflicts');
+   if(!process.argv.includes('--meet'))return;
+ }
  if(process.argv.includes('--meet') || process.argv.includes('--purge')){
    await db.query(fs.readFileSync('tests/meet-trash.sql','utf8'));
    console.log('PASS trash scope, preview, stale restore, permissions, permanent deletion and cascades');

@@ -1,4 +1,5 @@
 'use client';
+import MatchSeats from './match-seats';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   CalendarDays,
@@ -164,7 +165,7 @@ function Window({
     </dialog>
   );
 }
-export default function CompetitionSchedule({ token, role }: { token: string; role: string }) {
+export default function CompetitionSchedule({ token, role, scope }: { token: string; role: string; scope?:string }) {
   const [events, setEvents] = useState<EventInfo[]>([]),
     [id, setId] = useState(''),
     [open, setOpen] = useState(false),
@@ -174,7 +175,7 @@ export default function CompetitionSchedule({ token, role }: { token: string; ro
   const index = useCallback(async () => {
     const marker = ++seq.current;
     try {
-      const list = await api<EventInfo[]>(token, 'index');
+      const list = (await api<EventInfo[]>(token, 'index')).filter(x=>!scope||x.id===scope);
       if (marker !== seq.current) return;
       if (!Array.isArray(list)) return;
       setError(false);
@@ -190,7 +191,7 @@ export default function CompetitionSchedule({ token, role }: { token: string; ro
         }
       }
     }
-  }, [token, manager]);
+  }, [token, manager, scope]);
   useEffect(() => {
     const check = () => {
       if (!document.hidden) void index();
@@ -248,7 +249,7 @@ export default function CompetitionSchedule({ token, role }: { token: string; ro
                 ))}
               </select>
             )}
-            <Board key={id} token={token} manager={manager} event={current} index={index} />
+            <Board role={role} key={id} token={token} manager={manager} event={current} index={index} />
           </div>
         </Window>
       )}
@@ -257,11 +258,13 @@ export default function CompetitionSchedule({ token, role }: { token: string; ro
 }
 
 function Board({
+  role,
   event,
   token,
   manager,
   index,
 }: {
+  role:string;
   event: EventInfo;
   token: string;
   manager: boolean;
@@ -734,6 +737,7 @@ function Board({
                     {date(game.day)} · {game.start} – {game.end} น.
                   </p>
                   <p>{game.venue}</p>
+                  {!bin && game.status!=='cancel'&&<MatchSeats key={game.id} token={token} eventId={event.id} match={game.id} role={role}/>}
                   {game.note && <p className="cs-warn">{game.note}</p>}
                   {!bin &&
                     live

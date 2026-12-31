@@ -44,6 +44,14 @@ def run(browser):
             result = []
         elif method == 'meet_api':
             result = dict(events=[], time='2099-01-01T10:00:00Z')
+            if role=='ADMIN':
+                if q.post_data_json['p_action']=='report':
+                    result=dict(entries=[],log=[],codes=[],feedback=[],scanners=[])
+                else:
+                    day=dict(id='d',day=dates[0],cap=[800,0],counts=[0,0],minutes=[0,0],overflow=[False,False],
+                             years=[2,3],opens='2098-12-01',closes='2098-12-31',edits='2098-12-31',hours=3,
+                             threshold=30,radius=100,venue='สนาม',starts='2099-01-01T10:00:00Z',ends='2099-01-01T20:00:00Z')
+                    result['events']=[dict(id=EVENT,competition=True,days=[day],title='กีฬาภายใน',published=True,max_days=1)]
         elif method == 'competition_schedule':
             params = q.post_data_json
             action, body = params['p_action'], params['p_data']
@@ -72,7 +80,7 @@ def run(browser):
         p.evaluate("""u=>{sessionStorage.setItem('aru-user-v1',JSON.stringify(u));
                       sessionStorage.setItem('aru-session-token','only-test');}""",account)
         p.reload(wait_until='domcontentloaded')
-        p.locator('.student-mobile-nav, .cs-bar, .staff-workspace').first.wait_for(state='attached')
+        p.locator('.student-mobile-nav, .cs-bar, .staff-workspace, .aru-rail').first.wait_for(state='attached')
         p.wait_for_timeout(400)
 
     def button(name):
@@ -129,6 +137,11 @@ def run(browser):
         p.locator('.cs-card').nth(1).click()
         assert not p.locator('.cs-box .cs-main').count()
     login('ADMIN')
+    p.set_viewport_size({'width':390,'height':860})
+    p.locator('.aru-rail select').select_option('events')
+    p.get_by_role('button',name='หลายวันและกีฬา',exact=True).click()
+    p.locator('.meet-title').click()
+    p.locator('.meet .aru-tabs').get_by_role('button',name='ตารางแข่ง').click()
     p.locator('.cs-config').click()
     p.locator('.cs-manage [role=switch]').click()
     button('ยืนยันซ่อนตารางแข่ง').click()

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { errorText, signupRpc, type AdmissionInfo } from '@/lib/event-registration';
 import { AlertCircle, Calendar, CheckCircle2, Loader2, MapPin, Plus, QrCode, RefreshCw } from 'lucide-react';
 
-type EventInfo = { id: string; title: string; location: string; admission?: AdmissionInfo };
+type EventInfo = { id: string; title: string; location: string; passcode_eligible?:boolean; admission?: AdmissionInfo };
 export function OpenEvents({ token, refresh, select, events }: {
   token: string; refresh: () => Promise<void>; select: (id: string) => void;
   events: { id: string; status: string }[];
@@ -74,7 +74,7 @@ export function OpenEvents({ token, refresh, select, events }: {
       {loading && !available.length && <div role="status" className="flex items-center justify-center gap-3 py-8 text-slate-600"><Loader2 size={22} className="animate-spin" />กำลังโหลดกิจกรรม…</div>}
       {!loading && !loadError && !available.length && <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 py-8 text-center"><Calendar size={28} className="mx-auto mb-3 text-slate-500" /><p className="font-medium text-slate-700">ยังไม่มีกิจกรรมใหม่ที่เปิดรับสมัคร</p><p className="mt-1 text-sm text-slate-600">กลับมาดูอีกครั้งเมื่อมีประกาศกิจกรรมใหม่</p></div>}
       {available.map(event => <article key={event.id} className="student-event-card flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0 flex-1"><h3 className="text-base font-bold text-slate-900">{event.title}</h3>{event.location && <p className="mt-2 flex items-start gap-2 text-sm text-slate-600"><MapPin size={18} />{event.location}</p>}<AdmissionCount admission={event.admission} stale={Boolean(loadError)} /></div>
+        <div className="min-w-0 flex-1"><h3 className="text-base font-bold text-slate-900">{event.title}</h3>{event.location && <p className="mt-2 flex items-start gap-2 text-sm text-slate-600"><MapPin size={18} />{event.location}</p>}{typeof event.passcode_eligible==='boolean'&&<p className="aru-note">{event.passcode_eligible?'มีสิทธิ์รับ Passcode เมื่อสแกนครบ':'เข้าร่วมได้ · ไม่มีสิทธิ์รับ Passcode'}</p>}<AdmissionCount admission={event.admission} stale={Boolean(loadError)} /></div>
         <button type="button" className="action-primary w-full sm:w-auto" disabled={Boolean(busy) || event.admission?.open === false} onClick={() => void join(event)}>{busy === event.id ? <Loader2 size={18} className="animate-spin" /> : <Plus size={18} />}{busy === event.id ? 'กำลังสมัคร…' : event.admission?.open === false ? event.admission.message : 'สมัครเข้าร่วม'}</button>
       </article>)}
     </div>

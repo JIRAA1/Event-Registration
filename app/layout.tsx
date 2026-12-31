@@ -4,6 +4,7 @@ import './interface.css';
 import './mobile.css';
 import './feedback.css';
 import './field.css';
+import './workspace.css';
 import { ActionDialogs } from './action-dialog';
 
 export const viewport: Viewport = { colorScheme: 'light' };

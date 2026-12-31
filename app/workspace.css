@@ -1,0 +1,137 @@
+/* Structural navigation shared by the field, event and account workspaces. */
+:root {
+  --aru-brand: #801a28;
+  --aru-wash: #fff1f1;
+  --aru-primary: #811727;
+  --aru-shade: 0 3px 14px #20243506;
+}
+html.field-dark {
+  --aru-brand: #ffb6ba;
+  --aru-wash: #462636;
+  --aru-primary: #952337;
+  --aru-shade: none;
+}
+html:not(.field-dark) .app-shell:has(.app-header) {
+  background: #f5f6f8;
+  color: var(--field-ink);
+}
+.app-shell .app-header, .app-shell .bento, .app-shell .student-event-card,
+.app-shell .meet.ep-meet-list, .aru-paper, .aru-rail {
+  background-color:var(--field-surface);
+  border:1px solid var(--field-line);
+  box-shadow:var(--aru-shade);
+  border-radius:16px;
+}
+.app-shell .app-header { background: var(--field-surface); }
+.app-shell .bento { box-shadow:var(--aru-shade)!important }
+.app-shell .bento h2, .app-shell .meet h2 { font-weight:700; font-size:17px;line-height:1.5 }
+.app-shell :is(.action-primary,.action-secondary),.app-shell .student-event-card { border-radius:12px }
+.app-shell .action-primary {background:var(--aru-primary);color:white;box-shadow:none}
+.app-shell :is(button,a,input,select,summary):focus-visible {outline:3px solid var(--aru-brand);outline-offset:3px}
+.aru-console {display:grid;grid-template-columns:194px minmax(0,1fr);gap:22px;align-items:start}
+.aru-console .admin-workspace {padding:0}
+.aru-rail {position:sticky;top:111px;padding:14px;display:grid;gap:10px}
+.aru-rail>span {padding:4px 10px;color:var(--field-dim);font-size:13px}
+.aru-rail select {display:none}
+.aru-rail nav {display:grid;gap:5px}
+.aru-rail button,.aru-shortcuts button,.aru-tabs button,.aru-subtabs button,
+.aru-segments button,.meet .aru-years .aru-segments button,.meet :is(.aru-tabs,.aru-subtabs) button {
+  display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 13px;min-height:44px;
+  color:var(--field-dim);background:transparent;box-shadow:none;border:none;border-radius:10px;
+  line-height:1.45;font-size:14px;font-weight:600;min-width:0;max-width:100%;
+}
+.aru-rail button{justify-content:flex-start;gap:12px}
+.aru-rail button[aria-current=page] {box-shadow:inset 3px 0 var(--aru-brand);background:var(--aru-wash);color:var(--aru-brand)}
+.aru-title {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.aru-title h1 {font-size:24px;line-height:1.3;font-weight:750;color:var(--field-ink)}
+.aru-paper,.meet fieldset.aru-paper {min-width:0;max-width:100%;display:block;padding:20px;color:var(--field-ink);background:var(--field-surface);border-radius:16px;border:1px solid var(--field-line)}
+.aru-paper summary,.aru-paper h2,.aru-paper h3{font-size:16px;font-weight:700}
+.aru-paper summary {cursor:pointer;line-height:1.6}
+.aru-paper[open] summary {margin-bottom:18px}
+.aru-shortcuts,.aru-subtabs,.aru-tabs,.aru-segments {display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.aru-shortcuts button,.aru-segments button,.meet .aru-years .aru-segments button{flex:1 1 auto}
+.aru-shortcuts button,.aru-segments {background:var(--field-surface);border:1px solid var(--field-line);padding:4px;border-radius:13px}
+.aru-shortcuts button {justify-content:space-between;padding:12px 16px}
+.aru-segments button[aria-pressed=true],.meet .aru-years .aru-segments button[aria-pressed=true],
+.aru-subtabs button[aria-pressed=true],.meet .aru-subtabs button[aria-pressed=true]{
+  background:var(--aru-wash);color:var(--aru-brand);font-weight:700
+}
+.aru-subtabs,.meet .aru-tabs{margin:12px 0}
+.aru-tabs {border-bottom:1px solid var(--field-line);gap:4px}
+.aru-tabs button,.meet .aru-tabs button {border-radius:0;border-bottom:3px solid transparent}
+.aru-tabs button[aria-pressed=true],.meet .aru-tabs button[aria-pressed=true]{border-bottom-color:var(--aru-brand);color:var(--aru-brand)}
+.aru-rail button:hover,.aru-shortcuts button:hover,.aru-tabs button:hover,.aru-subtabs button:hover,.aru-segments button:hover{color:var(--aru-brand);background-color:var(--aru-wash)}
+.aru-years,.meet fieldset.aru-years {display:grid;gap:12px;min-width:0;margin:18px 0;padding:0;border:0;width:100%}
+.aru-years legend{display:block;font-weight:700;margin-bottom:10px}
+.aru-years legend svg {display:inline-block;margin-right:6px;color:var(--aru-brand);vertical-align:middle}
+.aru-year-list {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.aru-years .aru-year-list label,.meet .aru-year-list label {
+  display:flex;align-items:center;justify-content:center;flex-direction:row;min-height:46px;
+  margin:0;gap:8px;border:1px solid var(--field-line);border-radius:10px;
+  background:var(--field-surface);font-weight:600;cursor:pointer;font-size:14px;color:var(--field-ink)
+}
+.aru-year-list label:has(:checked),.meet .aru-year-list label:has(:checked){
+  background:var(--aru-wash);border-color:color-mix(in srgb,var(--aru-brand) 45%,transparent);color:var(--aru-brand)
+}
+.app-shell .aru-year-list label input[type=checkbox],.aru-seats input[type=checkbox]{
+  width:17px;height:17px;min-height:0;min-width:0;padding:0;margin:0;accent-color:var(--aru-primary)
+}
+.aru-note,.app-shell .aru-note{color:var(--field-dim);font-size:13px;margin-top:6px;line-height:1.5}
+.aru-seats {border-radius:12px;padding:16px;color:var(--field-ink);background:var(--field-alt);overflow-wrap:anywhere}
+.aru-seats form,.aru-seats,.aru-paper>label{display:grid;gap:10px;min-width:0}
+.aru-paper>label{margin:14px 0}
+.aru-seats form label{display:block;min-width:0}
+.aru-seats input:not([type=checkbox]),.aru-rail select {background:var(--field-surface);color:var(--field-ink);border:1px solid var(--field-line);min-width:0;width:100%;min-height:44px;padding:8px;border-radius:10px}
+.aru-seats button {min-height:44px;background:var(--aru-primary);border-radius:10px;color:white;padding:9px 12px}
+.aru-seats [role=alert]{color:var(--field-bad)}
+.aru-stations{max-width:680px;margin-left:auto;margin-right:auto}
+.app-shell .meet [hidden]{display:none!important}
+.app-shell .meet .ep-cover {border-radius:12px}
+.app-shell .student-home .student-event-card-attending{border:1px solid var(--aru-brand)}
+.app-shell .student-mobile-nav {padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -5px 20px #14172b0a}
+.app-shell .student-mobile-nav button{min-width:0;padding-inline:1px}
+.app-shell .student-mobile-nav button[aria-current] {font-weight:750}
+.app-shell :is(.qr-presentation,.ep-ticket-frame) canvas{max-width:100%;height:auto!important}
+.app-shell [data-student-view=qr],.app-shell [data-student-view=codes]{max-width:780px}
+.app-shell .staff-workspace .ep-staff-header h1 {font-size:22px}
+.aru-console .meet-item,.aru-console .meet fieldset,.aru-console .meet details,.aru-console .meet article{min-width:0}
+.aru-console .meet :is(button,select,input,textarea){max-width:100%}
+.aru-console .meet [type=checkbox]{min-height:0}
+@media (max-width:980px){
+  .aru-console {display:block}
+  .aru-rail {position:static;display:flex;align-items:center;justify-content:space-between;padding:6px 10px;margin-bottom:14px}
+  .aru-rail>span{padding:0 4px;white-space:nowrap}
+  .aru-rail nav{display:none}
+  .aru-rail select{display:block;max-width:65%;font-size:16px}
+  .aru-title h1 {font-size:20px}
+}
+@media (max-width:640px){
+  .app-shell .aru-console .aru-title button {font-size:13px;padding-inline:12px}
+  .app-shell .admin-workspace > * + * {margin-top:14px}
+  .aru-year-list {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .aru-tabs,.aru-subtabs,.aru-shortcuts {gap:4px}
+  .aru-tabs button,.aru-subtabs button,.aru-segments button,
+  .meet .aru-years .aru-segments button,.meet :is(.aru-tabs,.aru-subtabs) button,.aru-shortcuts button {padding:7px 6px;gap:4px;font-size:13px;flex:auto}
+  .aru-paper,.meet fieldset.aru-paper {padding:13px}
+  .aru-console .meet .aru-tabs {display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr))}
+  .app-shell .bento h2,.app-shell .meet h2{font-size:16px}
+  .app-shell .staff-workspace .ep-staff-header h1{font-size:18px}
+  .app-shell .aru-console .meet .action-primary,.aru-paper .action-primary{width:100%}
+  .app-shell .student-mobile-nav button{font-size:11px;letter-spacing:0}
+  .app-shell .student-mobile-nav button span {font-size:inherit;line-height:1.35}
+}
+@media (prefers-reduced-motion:reduce) {
+  .app-shell *, .app-shell *:before, .app-shell *:after {animation-duration:.01ms!important;transition-duration:.01ms!important;animation-iteration-count:1!important}
+}
+
+.app-shell .meet .aru-tabs button,.app-shell .meet .aru-subtabs button {background:transparent;color:var(--field-dim);box-shadow:none}
+.app-shell .meet .aru-tabs button[aria-pressed=true]{color:var(--aru-brand);border-color:var(--aru-brand)}
+.app-shell .meet .aru-subtabs button[aria-pressed=true]{background:var(--aru-wash);color:var(--aru-brand)}
+.app-shell .meet .ep-day-choice + div:has(> .aru-paper), .app-shell .meet fieldset.aru-paper {margin-top:12px}
+@media(max-width:640px){
+ .aru-console .meet .aru-tabs {display:flex;gap:0;justify-content:space-between}
+ .aru-console .meet .aru-tabs button {flex:1 0 auto;font-size:12px;padding:7px 4px}
+ .aru-console .meet .aru-tabs:has(>button:nth-child(5)){display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .aru-console .meet .aru-tabs:has(>button:nth-child(5)) button {border-radius:9px;border:0}
+ .aru-console .meet .aru-tabs:has(>button:nth-child(5)) button[aria-pressed=true]{background:var(--aru-wash)}
+}

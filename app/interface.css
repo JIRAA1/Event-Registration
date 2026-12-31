@@ -379,31 +379,6 @@ textarea {
     background-position: -200% 0;
   }
 }
-@media (min-width: 1200px) {
-  .app-shell .admin-workspace {
-    position: relative;
-    padding-left: 220px;
-  }
-  .admin-workspace > nav[aria-label] {
-    display: flex;
-    flex-direction: column;
-    width: 201px;
-    position: sticky;
-    top: 110px;
-    float: left;
-    margin-left: -220px;
-    gap: 6px;
-  }
-  .admin-workspace > nav[aria-label] button {
-    justify-content: flex-start;
-    padding: 12px;
-  }
-  .admin-workspace:after {
-    content: '';
-    display: block;
-    clear: both;
-  }
-}
 @media (max-width: 640px) {
   .app-shell .page-transition {
     margin-top: 14px;

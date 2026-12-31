@@ -1,4 +1,7 @@
 'use client';
+import dynamic from 'next/dynamic';
+import { DayYears, YearPicker, useNewYears, describeYears } from './passcode-years';
+const Schedule=dynamic(()=>import('./competition-schedule'),{ssr:false});
 import { confirmAction, askText } from '@/app/action-dialog';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
@@ -18,7 +21,6 @@ import { getDeviceSecret } from '@/lib/device-identity';
 import { soundEngine } from '@/lib/sound';
 import { LocationAccess, useLocationAccess } from './location-access';
 import type { Html5Qrcode } from 'html5-qrcode';
-import { MobileSection } from './mobile-section';
 import { MeetShare } from './meet-share';
 import { MeetTrash, type RemovedMeet } from './meet-trash';
 import { MeetQuotas } from './meet-quotas';
@@ -55,6 +57,7 @@ type Entry = {
   stamp: string;
   code?: string;
   eligible: boolean;
+  limit_reached?: boolean;
   arrived: string;
   finished: string;
 };
@@ -67,6 +70,7 @@ type Day = {
   minutes: number[];
   hours: number;
   years: number[];
+  year_allowed?:boolean;
   radius: number;
   lat: number | null;
   lon: number | null;
@@ -91,6 +95,8 @@ type Day = {
   updated: string;
 };
 export type Meet = {
+  competition?:boolean;
+  code_limit?:number|null;
   accepting: boolean;
   description?: string;
   banner?: string;
@@ -217,13 +223,13 @@ export default function Meets({
   token,
   role,
   stop,
-  shortcut,
+  shortcut, studentList,
   accounts = [],
   faculties = [],
 }: {
   accounts?: ScannerAccount[];
   faculties?: ScannerTools['faculties'];
-  shortcut?: string;
+  shortcut?: string; studentList?:string;
   token: string;
   role: string;
   stop: () => void;
@@ -416,6 +422,13 @@ export default function Meets({
       </section>
     );
   }
+  if (admin && shortcut==='trash') return <section className="meet aru-paper">
+    <h2>ถังขยะกิจกรรมหลายวันและกีฬา</h2>
+    {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+    {!loaded&&!error?<MeetLoading label="กำลังตรวจถังขยะ"/>:!trash.length&&!error?<p>ไม่มีรายการในถังขยะ</p>:null}
+    <fieldset disabled={busy}><MeetTrash items={trash} token={token} reload={reload} notify={tell} restore={record=>void run('restore',{event:record.id,title:record.title})}/></fieldset>
+  </section>;
+  if (role==='STAFF' && !error && loaded && !events.some(e=>e.days.some(d=>d.scanner)))return <p className="aru-paper">ยังไม่มีรอบหลายวันที่ได้รับมอบหมายให้สแกน</p>;
   if (
     (!events.length && !admin && !error) ||
     (role === 'STAFF' && !error && !events.some((e) => e.days.some((d) => d.scanner)))
@@ -524,7 +537,7 @@ export default function Meets({
           </h2>
           <small>เวลาไทย · ข้อมูลอัปเดตทุก 30 วินาที</small>
         </div>
-        {admin && (
+        {admin && shortcut!=='report' && (
           <button
             disabled={busy}
             onClick={() => {
@@ -549,8 +562,9 @@ export default function Meets({
         </div>
       )}
       {busy && <LoadingMark overlay label="กำลังบันทึกข้อมูล" />}
+      {admin&&!events.length&&!add&&loaded&&<p className="aru-note">ยังไม่มีกิจกรรมหลายวันหรือกีฬา</p>}
       <fieldset disabled={busy}>
-        {admin && !add && (
+        {admin && !add && shortcut!=='report' && trash.length>0 && (
           <MeetTrash
             items={trash}
             token={token}
@@ -559,9 +573,15 @@ export default function Meets({
             restore={(record) => void run('restore', { event: record.id, title: record.title })}
           />
         )}
-        {add && <Editor run={run} />}
+        {add && <Editor token={token} run={run} />}
         {!add &&
-          [...events]
+          events.filter(e=>{
+            if(role!=='STUDENT')return true;
+            if(shortcut==='home')return e.days.some(d=>d.scanner||d.mine&&d.mine.state!=='CANCEL'||e.accepting!==false&&!d.closed&&ms(d.opens)<=now&&now<ms(d.closes));
+            if(studentList==='ลงทะเบียนแล้ว')return e.days.some(d=>d.mine&&!['CANCEL','DONE'].includes(d.mine.state));
+            if(studentList==='เข้าร่วมแล้ว')return e.days.some(d=>d.mine?.state==='DONE');
+            return !studentList||e.accepting!==false&&e.days.some(d=>!d.closed&&ms(d.opens)<=now&&now<ms(d.closes));
+          })
             .sort(
               (a, b) =>
                 Number(
@@ -686,6 +706,7 @@ export default function Meets({
                   )}
                   {event?.id === e.id && (
                     <Workspace
+                      reports={shortcut==='report'}
                       accounts={accounts}
                       faculties={faculties}
                       assignDays={assignDays}
@@ -707,7 +728,7 @@ export default function Meets({
   );
 }
 
-function Workspace(props: Props & ScannerTools) {
+function Workspace(props: Props & ScannerTools & {reports?:boolean}) {
   const { event: e, role, now } = props;
   const allowed = e.days.filter((d) => d.scanner);
   const [tab, show] = useState(role === 'ADMIN' ? 'admin' : allowed.length ? 'scan' : 'join');
@@ -725,7 +746,7 @@ function Workspace(props: Props & ScannerTools) {
   return (
     <>
       <nav
-        hidden={role === 'ADMIN' && !day}
+        hidden={props.reports || role === 'ADMIN' && !day}
         className={role === 'STUDENT' && day ? 'ep-club-tabs' : undefined}
       >
         {role === 'ADMIN' && (
@@ -824,7 +845,8 @@ export function Booking({
           return (
             <>
               <small>
-                {d.hours} ชม. · รับรหัสปี {d.years.join(', ') || 'ไม่มี'}
+                {d.hours} ชม. · Passcode · {describeYears(d.years)}
+                {r?.state!=='DONE'&&typeof d.year_allowed==='boolean'&&<span> · {(r?.eligible??d.year_allowed)?'ชั้นปีของคุณมีสิทธิ์':'ชั้นปีของคุณไม่ได้รับรหัส'}</span>}
               </small>
               {r && <b className="ep-badge">{status(r.state, d, now)}</b>}
               {r && ['BOOKED', 'IN', 'DONE'].includes(r.state) && (
@@ -834,7 +856,7 @@ export function Booking({
                 <Code value={r.code} />
               ) : (
                 r?.state === 'DONE' && (
-                  <p>{r.eligible ? 'รอจัดสรร Passcode' : 'ชั้นปีนี้ไม่มีสิทธิ์รับ Passcode'}</p>
+                  <p>{r.limit_reached ? 'รับสิทธิ์ครบจำนวนครั้งแล้ว' : r.eligible ? 'รอจัดสรร Passcode' : 'ชั้นปีนี้ไม่มีสิทธิ์รับ Passcode'}</p>
                 )
               )}
               {r && ['BOOKED', 'IN'].includes(r.state) && (
@@ -1232,6 +1254,7 @@ function Editor({ run, event, d, token }: { token?: string; run: Run; event?: Me
   const today = local(Date.now()).slice(0, 10);
   const [step, move] = useState(0);
   const [review, summarize] = useState<Record<string, FormDataEntryValue>>({});
+  const defaults=useNewYears(event?undefined:token);
   const steps = ['ข้อมูล', 'วันเวลา', 'จำนวนรับ', 'เงื่อนไข', 'ตรวจสอบ'];
   const formRef = useRef<HTMLFormElement>(null);
   const advance = (form: HTMLFormElement) => {
@@ -1250,6 +1273,7 @@ function Editor({ run, event, d, token }: { token?: string; run: Run; event?: Me
       if (opens >= edits || edits > closes || closes > day + 'T' + ends || starts >= ends)
         return fail('ตรวจเวลารับสมัครและแก้ไข ต้องปิดรับไม่เกินเวลาสิ้นสุดของวันแรก');
     }
+    if(step===3&&!defaults.value)return fail(defaults.error||'กรุณารอการโหลดสิทธิ์');
     summarize(values);
     fail('');
     move(step + 1);
@@ -1285,6 +1309,7 @@ function Editor({ run, event, d, token }: { token?: string; run: Run; event?: Me
         str = (k: string) => String(data.get(k) || '').trim(),
         num = (k: string) => Number(str(k)),
         has = (k: string) => data.has(k);
+      if(!event&&!defaults.value)throw Error('ยังไม่ได้กำหนดสิทธิ์');
       const start = d?.day || str('day'),
         last = d?.day || str('last'),
         days: Params[] = [];
@@ -1297,7 +1322,7 @@ function Editor({ run, event, d, token }: { token?: string; run: Run; event?: Me
           sports: [],
           hours: num('hours'),
           radius: num('radius'),
-          years: split(str('years')).map(Number),
+          years: d?.years ?? defaults.value ?? [],
           starts: iso(day + 'T' + str('starts')),
           ends: iso(day + 'T' + str('ends')),
           opens: iso(str('opens')),
@@ -1371,6 +1396,7 @@ function Editor({ run, event, d, token }: { token?: string; run: Run; event?: Me
           title: str('title'),
           max: num('max'),
           sports: false,
+          competition: str('kind')==='sports',
           daily: has('daily'),
           days,
         });
@@ -1415,6 +1441,7 @@ function Editor({ run, event, d, token }: { token?: string; run: Run; event?: Me
           {!event && (
             <>
               {field('title', 'ชื่อกิจกรรม')}
+              <label>รูปแบบ<select name="kind"><option value="multi">หลายวัน</option><option value="sports">กีฬา · พร้อมตารางแข่ง</option></select></label>
               {field('max', 'เลือกได้สูงสุด (วัน)', 5, 'number')}
               {flag('daily', 'ประเมินรายวัน (ปิดเพื่อประเมินครั้งเดียว)')}
             </>
@@ -1462,8 +1489,9 @@ function Editor({ run, event, d, token }: { token?: string; run: Run; event?: Me
         {flag('waitlist', 'เปิดคิวสำรอง', d?.waitlist)}
       </section>
       <section hidden={!event && step !== 3}>
+        {!event && (defaults.value?<YearPicker value={defaults.value} onChange={defaults.setValue}/>:<p role="status">{defaults.error||'กำลังโหลดค่าเริ่มต้น'}</p>)}
         <div className="fields">
-          {field('years', 'ชั้นปีที่รับรหัส', d?.years.join(',') ?? '2,3,4,5,6,7,8', 'text', false)}
+
           {field('radius', 'ระยะจากผู้สแกน (ม.)', d?.radius ?? 100, 'number')}
           {field('threshold', 'เตือนเมื่อสแกนเกิน (คน/นาที)', d?.threshold ?? 30, 'number')}
           {field('lat', 'ละติจูดสนาม (ถ้ามี)', d?.lat ?? '', 'number', false)}
@@ -1503,7 +1531,7 @@ function Editor({ run, event, d, token }: { token?: string; run: Run; event?: Me
             แก้ไขถึง {String(review.edits).replace('T', ' ')}
           </p>
           <p>
-            GPS {String(review.radius)} ม. · รับรหัสปี {String(review.years) || 'ไม่มี'} ·{' '}
+            GPS {String(review.radius)} ม. · Passcode · {describeYears(defaults.value??[])} ·{' '}
             {review.waitlist ? 'มีคิวสำรอง' : 'ไม่มีคิวสำรอง'}
           </p>
           <small>บันทึกเป็นฉบับร่างก่อนเผยแพร่</small>
@@ -2050,9 +2078,9 @@ function RosterDownload({ token, event, day, count }: { token: string; event: Me
   );
 }
 
-function Admin({ event: e, token, run, now, accounts, faculties, assign, assignDays }: Props & ScannerTools) {
+function Admin({ event: e, token, run, now, accounts, faculties, assign, assignDays, reports:reportMode }: Props & ScannerTools & {reports?:boolean}) {
   const directory = useMemo(() => new Map(accounts.map((a) => [a.student_id, a])), [accounts]);
-  const [panel, visit] = useState('ภาพรวม');
+  const [panel, visit] = useState(reportMode?'ผู้เข้าร่วม':'ภาพรวม');
   const [revoking, setRevoking] = useState(false);
   const panels = [
     ['ภาพรวม', Activity],
@@ -2064,7 +2092,16 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
     ['Passcode', Ticket],
     ['ประวัติ', History],
     ['ตั้งค่า', Settings2],
+    ['ตารางแข่ง', Trophy],
   ] as const;
+  const panelGroups = [
+    {label:'ข้อมูลงาน', items:['ภาพรวม','ตารางกิจกรรม','ตั้งค่า']},
+    {label:'รับสมัคร',items:['ลงทะเบียน','โควตา']},
+    {label:'หน้างาน',items:['ผู้เข้าร่วม','ผู้สแกน','ประวัติ']},
+    {label:'Passcode',items:['Passcode']},
+    ...(e.competition?[{label:'ตารางแข่ง',items:['ตารางแข่ง']}]:[]),
+  ];
+  const group=panelGroups.find(g=>g.items.includes(panel))||panelGroups[0];
   function openPanel(name: string) {
     visit(name);
     go(0);
@@ -2310,7 +2347,7 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
       {logs.some((x) => x.alert) && (
         <p role="alert">มีรายการให้ตรวจสอบ · {logs.find((x) => x.alert)?.alert} · ดูที่ประวัติล่าสุด</p>
       )}
-      <nav className="ep-manage-actions">
+      <nav hidden={reportMode} className="ep-manage-actions">
         <button
           onClick={async () => {
             if (
@@ -2333,21 +2370,15 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
         </button>
         <MoveToTrash event={e} data={data} run={run} />
       </nav>
-      <MobileSection
-        label="เมนูกิจกรรมหลายวัน"
-        value={panel}
-        items={panels.map(([name, Icon]) => [name, name, Icon] as const)}
-        onChange={openPanel}
-      />
-      <div className="ep-panels" aria-label="จัดการกิจกรรมหลายวัน">
-        {panels.map(([name, Icon]) => (
-          <button key={name} aria-pressed={panel === name} onClick={() => openPanel(name)}>
-            <Icon size={17} />
-            {name}
-          </button>
-        ))}
+      <div className="aru-tabs" role="group" aria-label="เมนูกิจกรรมหลายวัน">
+        {panelGroups.map(g=><button key={g.label} type="button" aria-pressed={g===group} onClick={()=>openPanel(g.items[0])}>{g.label}</button>)}
       </div>
-      <label className="ep-day-choice">
+      {group.items.length>1&&<div className="aru-subtabs">
+        {panels.filter(([name])=>group.items.includes(name)).map(([name,Icon])=>
+          <button key={name} type="button" aria-pressed={panel===name} onClick={()=>openPanel(name)}><Icon size={16}/>{name}</button>)}
+      </div>}
+      {panel==='ตารางแข่ง' && <Schedule token={token} role="ADMIN" key={e.id} scope={e.id}/>}
+      <label className="ep-day-choice" hidden={panel==='ตารางแข่ง'}>
         วันสำหรับจัดการ
         <select
           value={d.id}
@@ -2415,9 +2446,10 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
       )}
       <div key={d.id}>
         <details open hidden={panel !== 'ตั้งค่า'}>
-          <summary>เวลา จำนวนรับ GPS และ Passcode</summary>
+          <summary>เวลา จำนวนรับ และ GPS</summary>
           <Editor key={d.updated} token={token} event={e} d={d} run={act} />
         </details>
+        {panel==='Passcode' && <DayYears key={d.updated||d.id} token={token} event={e} day={d} save={p=>act('year_policy',p)}/>}
         <details open hidden={panel !== 'Passcode'}>
           <summary>เติม Passcode</summary>
           <Imports d={d} run={act} />

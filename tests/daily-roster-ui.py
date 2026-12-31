@@ -51,6 +51,11 @@ def run(browser):
         dict(name='ภาษาไทย', aliases=['การศึกษา (วิชาเอกภาษาไทย)', 'ภาษาไทย (4 ปี)'])
     ])], rules=[])
     changes = []
+    previews=[]
+    policy=dict(passcode_years=[2,3,4,5,6,7,8], revision=3,registered_count=3,capacity=800,
+                allow_overflow=False, onsite_overflow=False, reopen_when_available=True)
+    general=[dict(id=EVENT,title='ปฐมนิเทศนักศึกษาใหม่',activity_hours=4,location='หอประชุม',
+                  status='ACTIVE',redirect_url_year1='',scan_mode='CHECKIN')] if '--years' in sys.argv else []
     trash = [dict(id=str(n), title='กิจกรรมทดสอบ', deleted='2098-12-0%dT10:00:00Z' % n)
              for n in range(1, 5)] if '--trash' in sys.argv else []
     purged = []
@@ -67,15 +72,37 @@ def run(browser):
             return route.fulfill(status=200, headers=h)
         method = q.url.split('/')[-1]
         result = {}
-        if method == 'load_workspace':
-            result = dict(success=True, user=account, users=[account], events=[], registrations=[], passcodes=[])
+        if method=='ops_ping':
+            result=True
+        elif method == 'load_workspace':
+            result = dict(success=True, user=account, users=[account], events=general, registrations=[], passcodes=[])
         elif method == 'heartbeat_session':
             result = dict(success=True)
         elif method in ('competition_schedule', 'student_open_events', 'ops_history'):
             result = []
-        elif method == 'meet_api':
+        elif method=='admin_passcode_defaults':
+            result=dict(academic_year=2569,enrollment_years=None)
+        elif method=='admin_event_policy':
+            args=q.post_data_json
+            if args.get('p_settings'):
+                previews.append(args)
+                if args.get('p_confirm'):
+                    policy.update(args['p_settings'])
+            result=dict(affected_count=2,preserved_codes=1,registered_count=3) if args.get('p_settings') and not args.get('p_confirm') else policy
+        elif method in ['ops_monitor','passcode_round_info','admin_event_dashboard']:
+            result=None
+            return route.fulfill(body='null',content_type='application/json',headers=h)
+        elif method=='admin_passcode_round':
+            result=dict(closed_at=None,available_count=0,candidates=[])
+        elif method=='admin_system_presence':
+            result=dict(students=3,staff=1,admins=1)
+        elif method=='meet_api':
             action = q.post_data_json['p_action']
-            if action in ('quota_set', 'quota_view'):
+            if action=='year_policy':
+                args=q.post_data_json['p']
+                previews.append(args)
+                result=dict(changed=3,preserved=1,issued=1,days=16,revision='sample')
+            elif action in ('quota_set', 'quota_view'):
                 if action == 'quota_set':
                     v = q.post_data_json['p']
                     changes.append(v)
@@ -124,7 +151,47 @@ def run(browser):
     p.evaluate("""u=>{sessionStorage.setItem('aru-user-v1',JSON.stringify(u));
                   sessionStorage.setItem('aru-session-token','only-test');}""", account)
     p.reload()
-    p.locator('select[aria-label="เมนูผู้ดูแลระบบ"]').select_option('multi')
+    p.locator('select[aria-label="เมนูผู้ดูแลระบบ"]').select_option('events')
+    def check_width(label):
+        for width in [320,390,768,1366]:
+            p.set_viewport_size({'width':width,'height':920})
+            p.wait_for_timeout(180)
+            if '--shots' in sys.argv and width in (390,1366):
+                p.screenshot(path=f'tmp/ui063/{label}-{width}.png')
+            assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),(label,width)
+    if '--years' in sys.argv:
+        p.locator('.aru-tabs').get_by_text('Passcode',exact=True).click()
+        picker=p.locator('.aru-years')
+        picker.wait_for()
+        check_width('general')
+        picker.get_by_text('ปี 2',exact=True).click()
+        p.get_by_role('button',name='ตรวจสอบและบันทึก',exact=True).click()
+        p.locator('dialog[open]').get_by_role('button',name='บันทึก',exact=True).click()
+        p.get_by_text('บันทึกสิทธิ์ Passcode แล้ว').wait_for()
+        assert len(previews)==2 and previews[-1]['p_settings']['passcode_years']==[3,4,5,6,7,8]
+        assert previews[-1]['p_confirm'] and previews[-1]['p_settings']['capacity']==800
+        p.locator('.aru-rail').get_by_role('button',name='ตั้งค่าระบบ',exact=True).click()
+        p.locator('.aru-years').get_by_text('ไม่แจก',exact=True).click()
+        assert 'ไม่แจก' in p.locator('.aru-years .aru-note').inner_text()
+        p.locator('.aru-rail').get_by_role('button',name='กิจกรรม',exact=True).click()
+    p.get_by_role('button', name='หลายวันและกีฬา', exact=True).click()
+    if '--years' in sys.argv:
+        p.locator('.meet-title').first.click()
+        p.locator('.meet .aru-tabs').get_by_text('Passcode',exact=True).click()
+        p.locator('.meet .aru-years').wait_for()
+        p.locator('.aru-paper label select').first.select_option('all')
+        p.locator('.aru-year-list label').first.click()
+        p.locator('.aru-paper label select').last.select_option('1')
+        check_width('years')
+        p.get_by_role('button',name='ตรวจสอบและบันทึกสิทธิ์').click()
+        p.locator('dialog[open]').get_by_role('button',name='ยืนยันบันทึก').click()
+        p.get_by_text('บันทึกเรียบร้อย',exact=True).wait_for()
+        assert previews[-1]['years']==[1,2] and previews[-1]['limit']==1 and previews[-1]['confirm']=='sample'
+        assert not previews[-1]['day'] and 'hours' not in previews[-1]
+        assert not errors,errors
+        print('PASS default, ordinary and multi-day year eligibility, unchanged capacity, preview and confirmation')
+        p.close()
+        return
     if '--trash' in sys.argv:
         bin_ui = p.locator('.meet-trash')
         bin_ui.locator('summary').click()
@@ -151,7 +218,7 @@ def run(browser):
         bin_ui.get_by_role('button', name='ล้างถังขยะ').click()
         dialog.get_by_role('textbox').fill('ลบถาวร 3')
         confirm.click()
-        bin_ui.locator('summary').filter(has_text='(0)').wait_for()
+        bin_ui.wait_for(state='detached')
         assert len(purged) == 4 and not errors, errors
         assert p.locator('.meet-title').count() == 1
         print('PASS admin trash review, cancel, wrong phrase, selected only, clear all, mobile and desktop')
@@ -162,9 +229,10 @@ def run(browser):
     card.wait_for()
     assert '3 คน' in card.inner_text()
     select = p.locator('.ep-day-choice select')
-    menu = p.get_by_label('เมนูกิจกรรมหลายวัน')
-    for tab in ['ลงทะเบียน', 'ภาพรวม', 'ผู้เข้าร่วม']:
-        menu.select_option(tab)
+    def panel(name):
+        p.locator('.meet .aru-tabs').get_by_role('button', name=name, exact=True).click()
+    for tab in ['รับสมัคร', 'ข้อมูลงาน', 'หน้างาน']:
+        panel(tab)
         assert card.is_visible()
     select.select_option('2')
     p.locator('.meet input[placeholder="ค้นหาชื่อ / รหัส"]:visible').first.fill('nobody')
@@ -217,7 +285,7 @@ def run(browser):
     assert card.get_by_role('button', name='โหลด Excel วันที่เลือก').is_enabled()
     if '--quotas' in sys.argv:
         p.set_viewport_size({'width': 375, 'height': 812})
-        menu.select_option('ลงทะเบียน')
+        panel('รับสมัคร')
         p.get_by_role('button', name='กำหนดโควตาคณะและสาขา').click()
         panel = p.locator('.ep-quotas')
         panel.locator('select').nth(0).select_option('f')
@@ -248,6 +316,7 @@ def run(browser):
         p.evaluate("u=>sessionStorage.setItem('aru-user-v1',JSON.stringify(u))", account)
         p.set_viewport_size({'width': 375, 'height': 812})
         p.reload()
+        p.locator('.student-mobile-nav').get_by_role('button',name='กิจกรรม',exact=True).click()
         p.locator('.meet-title').first.click()
         days_ui = p.locator('.ep-days button')
         for i,t in enumerate(['โควตาสาขาเต็มแล้ว','โควตาคณะเต็มแล้ว']):

@@ -13,6 +13,7 @@ import { AttendanceSecuritySettings } from './attendance-security-settings';
 import { StudentQr } from './student-qr';
 import { LiveAdmissionCount } from './register/admission-count';
 import { EventPolicySettings } from './event-policy-settings';
+import { DefaultYears } from './passcode-years';
 import { capacityRpc } from '@/lib/capacity-rpc';
 import { PasscodeRound } from './passcode-round';
 import { LatestPasscode } from './latest-passcode';
@@ -34,7 +35,6 @@ import { PasswordInput } from './password-input';
 import { BirthDateField } from './birth-date-field';
 import {Analytics} from './visuals';
 import {CameraTools} from './camera-tools';
-import { MobileSection } from './mobile-section';
 import {Trophy, Camera, CameraOff, Save, Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Award, Bell, BookOpen, Building2, Calendar, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clipboard, Clock3, Download, ExternalLink, Eye, FileSpreadsheet, FileUp, Filter, Gauge, GraduationCap, Layers, LayoutDashboard, Loader2, Lock, LogOut, MapPin, Menu, Phone, Plus, QrCode, RefreshCw, ScanLine, Search, Settings2, ShieldCheck, Sparkles, Ticket, Trash2, Unlock, UserCheck, Users, UserX, X, Zap } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { NetworkStatus, ScanHistory, Survey, Monitor as EventMonitor, isCloudEventId, localScanFailure } from './operations';
@@ -112,6 +112,9 @@ function EventPass() {
   const [user, setUser] = useState<User | null>(offlineScanner ? staffUser : null);
   const [sessionToken, setSessionToken] = useState('');
   const [view, setView] = useState<'home' | 'qr' | 'codes' | 'activities' | 'studentStats' | 'scanner' | 'admin' | 'event'>(offlineScanner ? 'scanner' : 'home');
+  const [activityList, chooseList]=useState('เปิดรับสมัคร');
+  const [station, setStation]=useState('ทั่วไป');
+  useEffect(()=>{setStation('ทั่วไป');chooseList('เปิดรับสมัคร')},[user?.id]);
   const [activeId, setActiveEvent] = useState('');
   const [selectedId, setSelectedEvent] = useState('');
   const [flash, setFlash] = useState<'success' | 'checkout' | 'error' | ''>('');
@@ -839,12 +842,13 @@ function EventPass() {
             {user.role === 'STUDENT' && (
               <>
                 <NavButton active={view === 'home'} icon={<LayoutDashboard size={15} />} theme="rose" onClick={() => setView('home')}>
-                  กิจกรรมของฉัน
+                  หน้าแรก
                 </NavButton>
+                <NavButton active={view==='activities'} icon={<Calendar size={15}/>} theme="rose" onClick={()=>setView('activities')}>กิจกรรม</NavButton>
                 <NavButton active={view === 'qr'} icon={<QrCode size={15}/>} theme="rose" onClick={()=>setView('qr')}>QR</NavButton>
-                <NavButton active={view === 'codes'} icon={<Ticket size={15}/>} theme="amber" onClick={()=>setView('codes')}>รหัส</NavButton>
+                <NavButton active={view === 'codes'} icon={<Ticket size={15}/>} theme="amber" onClick={()=>setView('codes')}>Passcode</NavButton>
                 <NavButton active={view === 'studentStats'} icon={<Gauge size={15} />} theme="emerald" onClick={() => setView('studentStats')}>
-                  สรุปของฉัน
+                  บัญชี
                 </NavButton>
               </>
             )}
@@ -892,7 +896,7 @@ function EventPass() {
               {mobileNav ? <X size={17} /> : <Menu size={17} />}
             </button>
 
-            {user.role === 'STAFF' && workspaceReady && (
+            {(user.role === 'STAFF'||user.role==='CLUB') && workspaceReady && (
               <a href="/guide" className="hidden xl:flex items-center justify-center rounded-full bg-slate-100 h-11 w-11 text-slate-700 hover:bg-amber-100" aria-label="คู่มือการใช้งาน" title="คู่มือการใช้งาน">
                 <BookOpen size={18} />
               </a>
@@ -941,14 +945,14 @@ function EventPass() {
         </div>
 
         <div className="mt-3 grid gap-2">
-          {user.role === 'STAFF' && workspaceReady && <a href="/guide" className="flex min-h-11 items-center gap-2 rounded-2xl bg-slate-100 px-4 text-sm font-bold text-slate-700"><BookOpen size={16} /> คู่มือการใช้งาน</a>}
+          {(user.role === 'STAFF'||user.role==='CLUB') && workspaceReady && <a href="/guide" className="flex min-h-11 items-center gap-2 rounded-2xl bg-slate-100 px-4 text-sm font-bold text-slate-700"><BookOpen size={16} /> คู่มือการใช้งาน</a>}
           {user.role === 'STUDENT' && (
             <>
               <NavButton active={view === 'home'} icon={<LayoutDashboard size={16} />} theme="rose" onClick={() => { setView('home'); setMobileNav(false); }}>
                 กิจกรรมของฉัน
               </NavButton>
               <NavButton active={view === 'studentStats'} icon={<Gauge size={16} />} theme="emerald" onClick={() => { setView('studentStats'); setMobileNav(false); }}>
-                สรุปข้อมูลของฉัน
+                บัญชีและสรุปกิจกรรม
               </NavButton>
             </>
           )}
@@ -977,7 +981,7 @@ function EventPass() {
     )}
 
     {user?.role === 'STUDENT' && <nav className="student-mobile-nav xl:hidden" aria-label="เมนูนักศึกษา">
-      {([['home','หน้าแรก',LayoutDashboard],['activities','กิจกรรม',Calendar],['qr','QR',QrCode],['codes','รหัส',Ticket],['studentStats','สรุป',Gauge]] as const).map(([key,label,Icon])=>
+      {([['home','หน้าแรก',LayoutDashboard],['activities','กิจกรรม',Calendar],['qr','QR',QrCode],['codes','Passcode',Ticket],['studentStats','บัญชี',GraduationCap]] as const).map(([key,label,Icon])=>
         <button key={key} aria-current={view===key||key==='qr'&&view==='event'?'page':undefined} onClick={()=>{setView(key);setMobileNav(false);window.scrollTo(0,0)}}><Icon size={21}/><span>{label}</span></button>)}
     </nav>}
     <div key={view} data-student-view={user?.role==='STUDENT'?view:undefined} className="page-transition mx-auto mt-6 max-w-[1440px]">
@@ -987,12 +991,15 @@ function EventPass() {
           <p>{user.full_name} · ชั้นปีที่ {user.study_year}</p>
         </header>
       )}
-      {user && sessionToken && workspaceReady && isSupabaseConfigured && !scannerOn && ['home','activities','scanner','admin'].includes(view) && <CompetitionSchedule key={user.id} token={sessionToken} role={user.role} />}
-      {user && sessionToken && isSupabaseConfigured && !scannerOn && ['home','scanner','activities','qr','codes'].includes(view) && <Meets shortcut={view} key={user.id} role={user.role} token={sessionToken} stop={() => void stopScanner()} />}
-      {view === 'scanner' && centralScanner && isSupabaseConfigured && <LocationAccess gps={gps} />}
+      {user?.role==='STUDENT'&&view==='activities'&&<div className="aru-tabs mb-4" role="group" aria-label="หมวดกิจกรรม">{['เปิดรับสมัคร','ลงทะเบียนแล้ว','เข้าร่วมแล้ว'].map(name=><button type="button" key={name} aria-pressed={activityList===name} onClick={()=>chooseList(name)}>{name}</button>)}</div>}
+      {view==='scanner'&&centralScanner&&!scannerOn&&<div className="aru-segments aru-stations mb-4">{['ทั่วไป','หลายวันและกีฬา'].map(name=><button key={name} aria-pressed={station===name} onClick={()=>setStation(name)}><ScanLine size={16}/>{name}</button>)}</div>}
+      {user && sessionToken && workspaceReady && isSupabaseConfigured && !scannerOn && ['activities','scanner'].includes(view) && <CompetitionSchedule key={user.id} token={sessionToken} role={user.role} />}
+      {user && sessionToken && isSupabaseConfigured && !scannerOn && (view!=='scanner'||!centralScanner||station!=='ทั่วไป') && ['home','scanner','activities','qr','codes'].includes(view) && <Meets studentList={view==='activities'?activityList:undefined} shortcut={view} key={user.id} role={user.role} token={sessionToken} stop={() => void stopScanner()} />}
+      {view === 'scanner' && station==='ทั่วไป' && centralScanner && isSupabaseConfigured && <LocationAccess gps={gps} />}
       {secureScan.confirmation}
-      {view === 'scanner' && user?.role === 'ADMIN' && <label className="mx-auto mb-3 flex max-w-5xl items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm"><input type="checkbox" checked={recoveryScan} onChange={e => setRecoveryScan(e.target.checked)} className="h-5 w-5" />ยืนยันกลุ่มตกหล่น (หลังปิดรอบ · รับรหัสที่คืนมา · ต้องตรวจบัตรและระบุเหตุผล)</label>}
-      {!user ? <Landing loginError={loginError} enterAs={() => void withLoading('กำลังตรวจสอบบัญชีผู้ใช้…', enterAs)} saving={saving || Boolean(loadingMessage)} /> : user.role === 'CLUB' ? null : view === 'scanner' && centralScanner ? <ScannerView gpsReady={gps.ready} checking={secureScan.checking} token={sessionToken} user={user} event={currentEvent} events={store.events} activeEvent={activeEvent} setActiveEvent={setActiveEvent} scannerOn={scannerOn} swap={()=>void withLoading('กำลังเปลี่ยนกล้อง…',async()=>{await stopScanner();await startScanner(true)})} scannerLocked={scannerLocked} toggleScannerLock={() => setScannerLocked(value => !value)} startScanner={() => void withLoading('กำลังเปิดกล้อง…', startScanner)} stopScanner={() => void withLoading('กำลังปิดกล้อง…', stopScanner)} deviceMode={deviceMode} scanMode={setScanMode} scanInput={scanInput} setScanInput={setScanInput} scanPayload={async (raw: string) => { await withLoading('กำลังตรวจสอบ QR…', () => scanPayload(raw)); }} scanMessage={scanMessage} flash={flash} attendance={attendance} registered={registered} reserveLeft={reserveLeft} openWalkin={() => setModal('walkin')} /> : view === 'admin' && user.role === 'ADMIN' ? <AdminView isImportingRef={isImportingRef} deleteBatch={(kind, values) => withLoading('กำลังลบรายการ…', () => deleteBatch(kind, values))} sessionToken={sessionToken} store={store} academicCatalog={academicCatalog} manageAcademicCatalog={(...args) => withLoading('กำลังบันทึกคณะและสาขา…', () => manageAcademicCatalog(...args))} selectedEvent={selected} selectedEventId={selectedEvent} setSelectedEvent={setSelectedEvent} openCreate={() => setModal('event')} openCodes={() => setModal('codes')} openStaff={() => setModal('staff')} editUser={(target: User) => { setEditingUser(target); setEditingFaculty(target.faculty); setEditingMajor(target.major); setModal('editUser') }} deleteUser={(target: User) => void withLoading('กำลังลบบัญชีผู้ใช้…', () => deleteManagedUser(target))} deleteActivity={() => void withLoading('กำลังลบกิจกรรม…', deleteActivity)} deleteRegistration={(id: string) => void withLoading('กำลังนำรายชื่อออก…', () => deleteRegistration(id))} importError={importError} csvFile={csvFile} setCsvFile={setCsvFile} importCsv={roster => void withLoading('กำลังนำเข้ารายชื่อ…', () => importCsv(roster))} enrollRosterToEvent={() => withLoading('กำลังผูกรายชื่อเข้ากิจกรรม…', enrollRosterToEvent)} refreshWorkspace={refreshWorkspace} loadEventDashboard={loadEventDashboard} updateEvent={(patch: Partial<Event>) => withLoading('กำลังบันทึกการเปลี่ยนแปลง…', () => updateSelectedEvent(patch))} /> : (view==='qr'||view==='codes')&&user.role==='STUDENT'?<StudentWallet session={sessionToken} year={user.study_year} mode={view} events={store.events} regs={studentRegs} select={id=>{setActiveEvent(id);setView('event');window.scrollTo(0,0)}}/> : view === 'studentStats' && user.role === 'STUDENT' ? <StudentStatsView user={user} events={store.events.filter(e => studentRegs.some(r => r.event_id === e.id))} regs={studentRegs} /> : view === 'event' && user.role === 'STUDENT' ? <EventDetail session={sessionToken} event={store.events.find(e => e.id === activeEvent) || currentEvent} user={user} registration={studentRegs.find(r => r.event_id === activeEvent)} back={() => setView('home')} /> : view==='activities'&&user.role==='STUDENT'?<OpenEvents token={sessionToken} refresh={refreshWorkspace} events={store.events} select={id=>{setActiveEvent(id);setView('event')}}/> : <StudentHome session={sessionToken} refresh={refreshWorkspace} user={user} events={store.events.filter(e => studentRegs.some(r => r.event_id === e.id))} regs={studentRegs} select={(id: string) => { setActiveEvent(id); setView('event') }} store={store} />}
+      {view === 'scanner' && station==='ทั่วไป' && user?.role === 'ADMIN' && <label className="mx-auto mb-3 flex max-w-5xl items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm"><input type="checkbox" checked={recoveryScan} onChange={e => setRecoveryScan(e.target.checked)} className="h-5 w-5" />ยืนยันกลุ่มตกหล่น (หลังปิดรอบ · รับรหัสที่คืนมา · ต้องตรวจบัตรและระบุเหตุผล)</label>}
+      {!user ? <Landing loginError={loginError} enterAs={() => void withLoading('กำลังตรวจสอบบัญชีผู้ใช้…', enterAs)} saving={saving || Boolean(loadingMessage)} /> : user.role === 'CLUB'||(view==='scanner'&&station!=='ทั่วไป') ? null : view === 'scanner' && centralScanner ? <ScannerView gpsReady={gps.ready} checking={secureScan.checking} token={sessionToken} user={user} event={currentEvent} events={store.events} activeEvent={activeEvent} setActiveEvent={setActiveEvent} scannerOn={scannerOn} swap={()=>void withLoading('กำลังเปลี่ยนกล้อง…',async()=>{await stopScanner();await startScanner(true)})} scannerLocked={scannerLocked} toggleScannerLock={() => setScannerLocked(value => !value)} startScanner={() => void withLoading('กำลังเปิดกล้อง…', startScanner)} stopScanner={() => void withLoading('กำลังปิดกล้อง…', stopScanner)} deviceMode={deviceMode} scanMode={setScanMode} scanInput={scanInput} setScanInput={setScanInput} scanPayload={async (raw: string) => { await withLoading('กำลังตรวจสอบ QR…', () => scanPayload(raw)); }} scanMessage={scanMessage} flash={flash} attendance={attendance} registered={registered} reserveLeft={reserveLeft} openWalkin={() => setModal('walkin')} /> : view === 'admin' && user.role === 'ADMIN' ? <AdminView isImportingRef={isImportingRef} deleteBatch={(kind, values) => withLoading('กำลังลบรายการ…', () => deleteBatch(kind, values))} sessionToken={sessionToken} store={store} academicCatalog={academicCatalog} manageAcademicCatalog={(...args) => withLoading('กำลังบันทึกคณะและสาขา…', () => manageAcademicCatalog(...args))} selectedEvent={selected} selectedEventId={selectedEvent} setSelectedEvent={setSelectedEvent} openCreate={() => setModal('event')} openCodes={() => setModal('codes')} openStaff={() => setModal('staff')} editUser={(target: User) => { setEditingUser(target); setEditingFaculty(target.faculty); setEditingMajor(target.major); setModal('editUser') }} deleteUser={(target: User) => void withLoading('กำลังลบบัญชีผู้ใช้…', () => deleteManagedUser(target))} deleteActivity={() => void withLoading('กำลังลบกิจกรรม…', deleteActivity)} deleteRegistration={(id: string) => void withLoading('กำลังนำรายชื่อออก…', () => deleteRegistration(id))} importError={importError} csvFile={csvFile} setCsvFile={setCsvFile} importCsv={roster => void withLoading('กำลังนำเข้ารายชื่อ…', () => importCsv(roster))} enrollRosterToEvent={() => withLoading('กำลังผูกรายชื่อเข้ากิจกรรม…', enrollRosterToEvent)} refreshWorkspace={refreshWorkspace} loadEventDashboard={loadEventDashboard} updateEvent={(patch: Partial<Event>) => withLoading('กำลังบันทึกการเปลี่ยนแปลง…', () => updateSelectedEvent(patch))} /> : (view==='qr'||view==='codes')&&user.role==='STUDENT'?<StudentWallet session={sessionToken} year={user.study_year} mode={view} events={store.events} regs={studentRegs} select={id=>{setActiveEvent(id);setView('event');window.scrollTo(0,0)}}/> : view === 'studentStats' && user.role === 'STUDENT' ? <StudentStatsView user={user} events={store.events.filter(e => studentRegs.some(r => r.event_id === e.id))} regs={studentRegs} /> : view === 'event' && user.role === 'STUDENT' ? <EventDetail session={sessionToken} event={store.events.find(e => e.id === activeEvent) || currentEvent} user={user} registration={studentRegs.find(r => r.event_id === activeEvent)} back={() => setView('home')} /> : view==='activities'&&user.role==='STUDENT'&&activityList!=='เปิดรับสมัคร'?<StudentHome filter={activityList} session={sessionToken} refresh={refreshWorkspace} user={user} events={store.events.filter(e=>studentRegs.some(r=>r.event_id===e.id))} regs={studentRegs} select={(id:string)=>{setActiveEvent(id);setView('event')}} store={store}/>:view==='activities'&&user.role==='STUDENT'?<OpenEvents token={sessionToken} refresh={refreshWorkspace} events={store.events} select={id=>{setActiveEvent(id);setView('event')}}/> : <StudentHome session={sessionToken} refresh={refreshWorkspace} user={user} events={store.events.filter(e => studentRegs.some(r => r.event_id === e.id))} regs={studentRegs} select={(id: string) => { setActiveEvent(id); setView('event') }} store={store} />}
+      {user?.role==='STUDENT'&&view==='home'&&workspaceReady&&sessionToken&&<CompetitionSchedule token={sessionToken} role={user.role}/>}
     </div>
     {user && <div className="mx-auto mt-10 flex max-w-[1440px] items-center justify-between border-t border-slate-200/70 px-2 py-4 text-sm text-slate-500"><span>© 2026 ARU Student Organization · ระบบลงทะเบียนกิจกรรม</span><span className="hidden items-center gap-1 sm:flex"><ShieldCheck size={12} />ข้อมูลกิจกรรมอัปเดตแบบเรียลไทม์</span></div>}
     {modal === 'walkin' && <Modal submitLabel="บันทึกรายชื่อหน้างาน" title="ลงทะเบียนหน้างาน" subtitle="เพิ่มนักศึกษาและผูกสิทธิ์กิจกรรม" close={() => setModal(null)}><form id="staff-admin-form" onSubmit={e => void withLoading('กำลังบันทึกรายชื่อ…', () => addWalkin(e))} className="space-y-4"><div className="grid gap-3 sm:grid-cols-2"><Field label="รหัสนักศึกษา" name="student_id" required placeholder="เช่น 69123456" /><label className="text-sm">คำนำหน้า<select name="prefix" required defaultValue="" className="mt-1 block h-11 w-full rounded-xl border px-3"><option value="">เลือกคำนำหน้า</option><option>นาย</option><option>นางสาว</option></select></label><Field label="ชื่อ–นามสกุล" name="full_name" required placeholder="ชื่อ นามสกุล" /><label className="block text-sm font-semibold text-slate-600">คณะ<select name="faculty" value={walkinFaculty} required onChange={e => { setWalkinFaculty(e.target.value); setWalkinMajor('') }} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800"><option value="">เลือกคณะ</option>{academicCatalog.map(faculty => <option key={faculty.id} value={faculty.name}>{faculty.name}</option>)}</select></label><label className="block text-sm font-semibold text-slate-600">สาขาวิชา<select name="major" value={walkinMajor} required disabled={!walkinFaculty} onChange={e => setWalkinMajor(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800 disabled:opacity-50"><option value="">เลือกสาขา</option>{(academicCatalog.find(faculty => faculty.name === walkinFaculty)?.majors || []).map(major => <option key={major.id} value={major.name}>{major.name}</option>)}</select></label><label className="block text-sm font-semibold text-slate-600">ชั้นปีที่กำลังศึกษา<select name="study_year" value={walkinStudyYear} onChange={e => setWalkinStudyYear(Number(e.target.value))} required className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-800">{Array.from({ length: 8 }, (_, i) => i + 1).map(year => <option key={year} value={year}>ปี {year}</option>)}</select></label><label className="text-sm">หมู่เรียน<select name="class_group" required defaultValue="" className="mt-1 block h-11 w-full rounded-xl border px-3"><option value="">เลือกหมู่เรียน</option>{[1, 2, 3, 4].map(n => <option key={n}>{n}</option>)}</select></label><BirthDateField /><Field label="เบอร์โทรศัพท์" name="phone" placeholder="08X-XXX-XXXX" /></div><div className={cx('flex items-center justify-between rounded-2xl px-4 py-3 text-xs', reserveLeft ? 'bg-amber-50 text-amber-900' : 'bg-rose-50 text-rose-700')}><span className="flex items-center gap-2"><Ticket size={15} />Passcode สำรองคงเหลือ</span><b>{reserveLeft} รหัส</b></div><p className="text-center text-sm leading-5 text-slate-500">ผู้มีสิทธิ์ตามการตั้งค่ากิจกรรมจะได้รับ Passcode หลังสแกนออก</p></form></Modal>}
@@ -1353,7 +1360,7 @@ function Timeline({reg,year}:{reg:Registration;year:number}){
   if((reg.passcode_eligible??year>1)&&!missed)steps.push(['รับรหัส',done&&!!reg.passcode]);
   return <ol className="ep-timeline">{steps.map(([label,ok])=><li key={label} data-done={ok}>{ok?<CheckCircle2 size={17}/>:<Clock3 size={17}/>} {label}</li>)}</ol>
 }
-function StudentHome({ user, events, regs, select, store, session, refresh }: { session: string; refresh: () => Promise<void>; user: User; events: Event[]; regs: Registration[]; select: (id: string) => void; store: Store }) {
+function StudentHome({ filter,user, events, regs, select, store, session, refresh }: { filter?:string;session: string; refresh: () => Promise<void>; user: User; events: Event[]; regs: Registration[]; select: (id: string) => void; store: Store }) {
   // Include closed events; select the latest checkout, not the latest nonempty code.
   const latestCheckout = regs.filter(reg => reg.user_id === user.id && reg.status === 'COMPLETED' && (reg.passcode_eligible ?? user.study_year > 1))
     .sort((a,b)=>(Date.parse(b.checkout_at || '') || 0)-(Date.parse(a.checkout_at || '') || 0))[0];
@@ -1374,6 +1381,7 @@ function StudentHome({ user, events, regs, select, store, session, refresh }: { 
       <div className="ep-preview" style={{backgroundImage:bannerBackground(event.banner_url)||'url(/event-track.svg)'}}/>
       <div className="flex flex-wrap items-center gap-2"><StatusPill status={registration.status} forfeited={registration.passcode_forfeited} closed={registration.checkout_closed} />{canScan && <span className="text-sm font-medium text-emerald-700">เปิดรอบสแกน</span>}</div>
       <h3 className="mt-3 text-lg font-bold text-slate-900">{event.title}</h3>
+      <p className="aru-note">{registration.passcode_eligible===false?"เข้าร่วมได้ · ไม่มีสิทธิ์รับ Passcode":registration.passcode_eligible===true?"มีสิทธิ์รับ Passcode เมื่อสแกนครบ":""}</p>
       <div className="ep-card-progress"><Timeline reg={registration} year={user.study_year}/></div>
       {!done ? <LiveAdmissionCount eventId={event.id} /> : session && <Survey token={session} eventId={event.id} />}
       <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600"><span className="inline-flex items-center gap-2"><MapPin size={16} />{event.location}</span><span className="inline-flex items-center gap-2"><Clock3 size={16} />{event.activity_hours} ชั่วโมงกิจกรรม</span></div>
@@ -1383,23 +1391,24 @@ function StudentHome({ user, events, regs, select, store, session, refresh }: { 
       </div>
     </article>;
   }
+  if(filter){
+    const rows=filter==='เข้าร่วมแล้ว'?completed:active;
+    return <section className="student-home space-y-4"><h2 className="font-bold">กิจกรรมทั่วไป · {rows.length}</h2>{rows.map(eventCard)}</section>;
+  }
+  const present=active.filter(x=>x.registration.status==='ATTENDING'&&!x.registration.passcode_forfeited&&!x.registration.checkout_closed);
+  const remaining=active.filter(x=>!present.includes(x));
   return <div className="student-home space-y-5">
-    <header className="flex flex-wrap items-end justify-between gap-3 px-1">
-      <div><p className="text-sm font-medium text-[#7c0a02]">ARU EVENT PASS</p><h1 className="mt-1 text-2xl font-extrabold text-slate-900 sm:text-3xl">กิจกรรมของฉัน</h1><p className="mt-2 text-base text-slate-600">เลือกกิจกรรมเพื่อเปิดบัตร QR</p></div>
-      <span className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600">{formatThaiDate()}</span>
-    </header>
+    {present.map(eventCard)}
+
     {latestCheckout && <LatestPasscode key={latestCheckout.event_id+':'+(latestCheckout.passcode || '')} eventTitle={latestEvent?.title || 'กิจกรรมที่สแกนออกล่าสุด'} passcode={latestCheckout.passcode} checkoutAt={latestCheckout.checkout_at} openEvent={()=>select(latestCheckout.event_id)}/>}
-    <section className="student-identity flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 text-white sm:px-5" aria-label="บัตรนักศึกษาดิจิทัล">
-      <div className="flex min-w-0 items-center gap-3"><div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/10 text-amber-200"><GraduationCap size={24} /></div><div className="min-w-0"><p className="font-bold">{user.full_name}</p><p className="mt-1 text-sm text-rose-100">{user.student_id} · ชั้นปีที่ {user.study_year}</p></div></div>
-      <span className="rounded-xl border border-white/20 px-3 py-2 text-sm text-amber-100">สำเร็จแล้ว <b>{completed.length}</b> กิจกรรม</span>
-    </section>
-    <section className="bento p-4 sm:p-6" aria-label="กิจกรรมที่ต้องทำต่อ">
-      <div className="mb-4 flex items-center justify-between gap-3"><h2 className="text-lg font-bold">กิจกรรมที่ต้องทำต่อ</h2><span className="rounded-full bg-rose-50 px-3 py-1 text-sm font-bold text-[#7c0a02]">{active.length} กิจกรรม</span></div>
-      <div className="space-y-4">{active.map(eventCard)}
+
+    {(remaining.length>0||!!store.applications?.length)&&<section className="bento p-4 sm:p-6" aria-label="กิจกรรมที่ต้องทำต่อ">
+      <div className="mb-4 flex items-center justify-between gap-3"><h2 className="text-lg font-bold">ลงทะเบียนแล้ว</h2><span className="rounded-full bg-rose-50 px-3 py-1 text-sm font-bold text-[#7c0a02]">{remaining.length} กิจกรรม</span></div>
+      <div className="space-y-4">{remaining.map(eventCard)}
         {store.applications?.map(a => <article key={a.id} className="rounded-2xl border border-amber-200 bg-amber-50 p-4"><h3 className="font-bold">{a.title}</h3><p className="mt-2 text-sm text-amber-900">{a.status === 'CORRECT' ? (a.online ? 'แอดมินขอให้แก้ไขใบสมัคร' : 'กรุณาแก้ไขที่จุดลงทะเบียนหน้างาน') + ' · ' + a.note : 'รอยืนยันเข้าร่วมกิจกรรม'}</p>{a.status === 'CORRECT' && a.online && <a className="action-primary mt-3" href={'/register/' + a.event_id + '?correct=' + a.id}>เปิดใบสมัครเพื่อแก้ไข</a>}</article>)}
         {!active.length && !store.applications?.length && <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-7 text-center"><Calendar size={28} className="mx-auto text-[#7c0a02]" /><p className="mt-3 font-semibold">ยังไม่มีกิจกรรมที่ต้องทำต่อ</p><p className="mt-1 text-sm text-slate-600">เลือกสมัครกิจกรรมที่เปิดรับด้านล่างได้เลย</p></div>}
       </div>
-    </section>
+    </section>}
     {user.role === 'STUDENT' && <OpenEvents token={session} refresh={refresh} select={select} events={store.events} />}
     {completed.length > 0 && <details className="bento p-4 sm:p-6"><summary className="min-h-11 cursor-pointer py-2 text-base font-bold text-slate-700">ประวัติการเข้าร่วมสำเร็จ · {completed.length} กิจกรรม</summary><div className="mt-4 space-y-3">{completed.map(eventCard)}</div></details>}
     <details className="bento p-4 sm:p-6"><summary className="min-h-11 cursor-pointer py-2 font-semibold text-slate-700">ข้อมูลบัญชีนักศึกษา</summary><div className="mt-3"><UserProfileSummary user={user} /></div></details>
@@ -1416,7 +1425,7 @@ function StudentStatsView({ user, events, regs }: { user: User; events: Event[];
           <span className="h-1 w-1 rounded-full bg-[#d4af37]" />
           <span>สรุปกิจกรรม</span>
         </div>
-        <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">ภาพรวมของฉัน</h1>
+        <p className="mt-1 text-sm">{user.full_name} · {user.student_id} · ปี {user.study_year}</p><p className="aru-note">{user.faculty} · {user.major}</p>
         <p className="mt-1 text-xs text-slate-500">สรุปกิจกรรมและข้อมูลชั้นปีของคุณ</p>
       </header>
       <div className="grid gap-4 md:grid-cols-3">
@@ -1948,19 +1957,22 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
     finally { setCorrecting(false); }
   }
   const removePasscodes = useCallback((values: string[]) => deleteBatch('codes', values), [deleteBatch]);
-  const [managementPanel, setManagementPanel] = useState<'registration' | 'passcodes' | 'settings' | null>(null);
-  useEffect(() => setManagementPanel(null), [selectedEventId]);
+
+
   const adminSections = [
-        ['dashboard', 'ภาพรวม', Activity],
-        ['events', 'กิจกรรมทั่วไป', BookOpen],
-        ['multi','หลายวันและกีฬา',Trophy],
-        ['report', 'รายงานผู้เข้าร่วม', FileSpreadsheet],
-        ['users', 'บัญชีผู้ใช้', Users],
-        ['catalog', 'คณะและสาขา', Building2],
-        ['all', 'แสดงทั้งหมด', Layers],
-      ] as const;
-  const [adminTab, setAdminTab] = useState<(typeof adminSections)[number][0]>('dashboard');
-  const [quickActions, showActions] = useState(false);
+    ['dashboard','ภาพรวม',LayoutDashboard], ['events','กิจกรรม',Calendar],
+    ['report','รายงาน',FileSpreadsheet], ['users','ผู้ใช้งาน',Users], ['settings','ตั้งค่าระบบ',Settings2]
+  ] as const;
+  type Area=(typeof adminSections)[number][0];
+  const [area, setArea] = useState<Area>('dashboard');
+  const [multi, setMulti]=useState(false);
+  const [catalog,setCatalog]=useState(false);
+  const [settingsTab,setSettingsTab]=useState('ค่าเริ่มต้น');
+  const [eventPanel,choosePanel]=useState('ข้อมูลงาน');
+  const adminTab=area==='users'&&catalog?'catalog':(area==='report'||area==='events')&&multi?'multi':area;
+  function navigate(next:Area){setArea(next);choosePanel('ข้อมูลงาน');window.scrollTo({top:0})}
+  const heading=adminSections.find(x=>x[0]===area)![1];
+
   const [redirectDraft, setRedirectDraft] = useState(selectedEvent.redirect_url_year1);
   const [bannerDraft, setBannerDraft] = useState(selectedEvent.banner_url || '');
   const [dashboardRows, setDashboardRows] = useState<EventDashboardRow[]>([]);
@@ -2104,7 +2116,16 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
     const faculty=new Map(store.users.map(u=>[u.id,u.faculty]));
     return store.regs.filter(r=>r.event_id===selectedEventId).map(r=>({time:r.checkin_at,faculty:faculty.get(r.user_id)}));
   },[store.regs,store.users,selectedEventId]);
-  return <div className="admin-workspace min-w-0 space-y-6">
+  return <div className="aru-console">
+    <aside className="aru-rail">
+      <span>ผู้ดูแลระบบ</span>
+      <nav aria-label="เมนูผู้ดูแลระบบ">{adminSections.map(([tab,label,Icon])=>
+        <button key={tab} aria-current={area===tab?'page':undefined} onClick={()=>navigate(tab)}><Icon size={18}/>{label}</button>)}</nav>
+      <select value={area} aria-label="เมนูผู้ดูแลระบบ" onChange={e=>navigate(e.target.value as Area)}>
+        {adminSections.map(([id,label])=><option key={id} value={id}>{label}</option>)}
+      </select>
+    </aside>
+    <div className="admin-workspace min-w-0 space-y-5">
     {correction && <Modal title="แก้สถานะเข้าร่วมกิจกรรม" subtitle={correction.name} close={() => { if (!correcting) setCorrection(null); }}>
       <form onSubmit={saveCorrection} className="space-y-4">
         <div className="flex items-center gap-2 text-sm">สถานะปัจจุบัน <StatusPill status={correction.reg.status} forfeited={correction.reg.passcode_forfeited} closed={correction.reg.checkout_closed} /></div>
@@ -2119,46 +2140,25 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
         <button disabled={correcting || nextStatus === correction.reg.status || !correctionReason.trim()} className="action-primary w-full"><Save size={18} />{correcting ? 'กำลังบันทึก…' : 'ยืนยันเปลี่ยนสถานะ'}</button>
       </form>
     </Modal>}
-    {/* Header Section */}
-    <div className="ep-admin-bar flex flex-wrap items-end justify-between gap-3 px-2">
-      <div className="ep-admin-switch">
-        <MobileSection label="เมนูผู้ดูแลระบบ" items={adminSections} value={adminTab}
-          onChange={tab => {setAdminTab(tab); showActions(false);}} />
-        {adminTab !== 'multi' &&
-          <button type="button" aria-expanded={quickActions} aria-controls="admin-shortcuts" onClick={()=>showActions(!quickActions)}>
-            {quickActions ? <X size={18}/> : <Plus size={18}/>}{quickActions ? 'ปิด' : 'เพิ่มเติม'}
-          </button>}
-      </div>
-      <div>
-        <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">{adminTab==='multi'?'จัดการกิจกรรมหลายวัน':'พื้นที่ผู้ดูแลระบบ'}</h1>
-      </div>
-      <div id="admin-shortcuts" data-expanded={quickActions} className="flex min-w-0 flex-wrap gap-2">
-        {adminTab !== 'multi' && <>
-        <button onClick={openStaff} className="flex items-center gap-2 rounded-full border border-slate-200 bg-white min-h-11 px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:border-[#7c0a02] hover:text-[#7c0a02]">
-          <Users size={14} />
-          เพิ่มผู้ใช้
-        </button>
-        <button onClick={openCreate} className="flex items-center gap-2 rounded-full bg-gradient-to-r from-[#7c0a02] to-[#a31508] min-h-11 px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-rose-900/20 transition hover:shadow-lg">
-          <Plus size={14} />
-          สร้างกิจกรรมทั่วไป
-        </button>
-        </>}
-      </div>
-    </div>
+    <header className="aru-title"><h1>{heading}</h1>
+      {area==='users'&&!catalog&&<button className="action-primary" onClick={openStaff}><Plus size={17}/>เพิ่มบัญชีเจ้าหน้าที่</button>}
+      {adminTab==='events'&&<button className="action-primary" onClick={openCreate}><Plus size={17}/>สร้างกิจกรรมทั่วไป</button>}
+    </header>
+    {(area==='events'||area==='report')&&<div className="aru-segments" role="group" aria-label="รูปแบบกิจกรรม">
+      <button aria-pressed={!multi} onClick={()=>setMulti(false)}>กิจกรรมทั่วไป</button>
+      <button aria-pressed={multi} onClick={()=>setMulti(true)}>หลายวันและกีฬา</button>
+    </div>}
+    {area==='users'&&<div className="aru-segments"><button aria-pressed={!catalog} onClick={()=>setCatalog(false)}>บัญชีผู้ใช้</button><button aria-pressed={catalog} onClick={()=>setCatalog(true)}>คณะและสาขา</button></div>}
+    {area==='settings'&&<>
+      <div className="aru-segments">{['ค่าเริ่มต้น','ความปลอดภัย','ถังขยะ'].map(name=><button key={name} aria-pressed={settingsTab===name} onClick={()=>setSettingsTab(name)}>{name}</button>)}</div>
+      {settingsTab==='ค่าเริ่มต้น'&&<DefaultYears token={sessionToken}/>}
+      {settingsTab==='ถังขยะ'&&<Meets role="ADMIN" token={sessionToken} shortcut="trash" stop={()=>{}}/>}
+    </>}
+    {adminTab==='multi'&&<Meets key={area} shortcut={area} role="ADMIN" accounts={store.users} faculties={academicCatalog} token={sessionToken} stop={()=>{}}/>}
+    {(['dashboard','events','report'].includes(adminTab)||(area==='settings'&&settingsTab==='ความปลอดภัย')) && (
 
-    <nav aria-label="เมนูผู้ดูแลระบบ" className="grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm sm:grid-cols-3 xl:grid-cols-6">
-      {adminSections.map(([tab, label, Icon]) => (
-        <button key={tab} type="button" aria-pressed={adminTab === tab} onClick={() => {setAdminTab(tab); showActions(false);}}
-          className={cx('flex min-h-11 items-center justify-center gap-2 rounded-xl px-2 text-sm font-bold transition',
-            adminTab === tab ? 'bg-[#7c0a02] text-white' : 'text-slate-600 hover:bg-rose-50 hover:text-[#7c0a02]')}>
-          <Icon size={16} />{label}
-        </button>
-      ))}
-    </nav>
-    {adminTab==='multi'&&<Meets role="ADMIN" accounts={store.users} faculties={academicCatalog} token={sessionToken} stop={()=>{}}/>}
-    {adminTab !== 'multi' && adminTab !== 'users' && adminTab !== 'catalog' && (
       <label className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm font-bold text-slate-700 sm:flex-row sm:items-center sm:gap-5">
-        <span>กิจกรรมที่เลือก</span>
+        <span>กิจกรรมทั่วไป</span>
         <select value={selectedEventId} onChange={e => setSelectedEvent(e.target.value)} disabled={!store.events.length}
           className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 font-semibold">
           {!store.events.length && <option value="">ยังไม่มีกิจกรรม</option>}
@@ -2166,37 +2166,36 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
         </select>
       </label>
     )}
-    {(adminTab === 'dashboard' || adminTab === 'all') && (
+    {area==='settings'&&settingsTab==='ความปลอดภัย'&&selectedEventId&&<AttendanceSecuritySettings key={selectedEventId} token={sessionToken} eventId={selectedEventId}/>}
+    {adminTab === 'dashboard' && (
       <div className="ep-admin-stats grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
-        <AdminMetric label="กิจกรรมทั้งหมด" value={store.events.length} note="รายการในระบบ" icon={<Activity size={18} />} tone="rose" />
+        <AdminMetric label="กิจกรรมทั่วไป" value={store.events.length} note="รายการในระบบ" icon={<Activity size={18} />} tone="rose" />
         <AdminMetric label="นักศึกษาทั้งระบบ" value={store.users.filter(u => u.role === 'STUDENT').length} note="บัญชีนักศึกษา" icon={<Users size={18} />} tone="gold" />
         <AdminMetric label="ลงทะเบียนกิจกรรมนี้" value={regs.length} note={selectedEvent.title} icon={<QrCode size={18} />} tone="blue" />
         <AdminMetric label="เข้าร่วมครบแล้ว" value={completed} note="เช็กเอาต์สำเร็จ" icon={<CheckCircle2 size={18} />} tone="green" />
       </div>
     )}
-    {store.events.length > 0 && ['dashboard', 'events', 'all'].includes(adminTab) &&
-      <div className="ep-admin-links grid gap-3 lg:grid-cols-3">
-        {([
-          { id: 'registration', title: 'รับสมัครและอนุมัติรายชื่อ', detail: 'เปิดรับสมัคร ตรวจรายชื่อ และส่งออก CSV', icon: UserCheck },
-          { id: 'passcodes', title: 'จัดการ Passcode', detail: 'ค้นหา ตรวจสถานะ เพิ่มและลบรหัส', icon: Ticket },
-          { id: 'settings', title: 'ตั้งค่าความปลอดภัยและเครื่อง iPad', detail: 'รัศมี GPS เครื่องนักศึกษา และช่องทางติดต่อ', icon: Settings2 },
-        ] as const).map(item => <button key={item.id} type="button" aria-haspopup="dialog" onClick={() => setManagementPanel(item.id)}
-          className="flex min-h-24 items-center gap-3 rounded-2xl border border-slate-300 bg-white p-4 text-left hover:border-[#7c0a02] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7c0a02]">
-          <span className="rounded-xl bg-rose-50 p-3 text-[#7c0a02]"><item.icon size={22} /></span>
-          <span className="min-w-0 flex-1"><strong className="block text-sm">{item.title}</strong><span className="mt-1 block text-xs text-slate-600">{item.detail}</span></span>
-          <ChevronRight size={20} />
-        </button>)}
-      </div>}
-    {managementPanel && <Modal wide title={managementPanel === 'registration' ? 'รับสมัครและอนุมัติรายชื่อ' : managementPanel === 'settings' ? 'ความปลอดภัย เครื่อง iPad และช่องทางติดต่อ' : 'จัดการ Passcode'}
-      subtitle={selectedEvent.title} close={() => setManagementPanel(null)}>
-      {managementPanel === 'settings' && <EventPolicySettings key={selectedEvent.id + '-policy'} token={sessionToken} eventId={selectedEvent.id} refresh={refreshWorkspace} />}
-      {managementPanel === 'settings' && <AttendanceSecuritySettings key={selectedEvent.id} token={sessionToken} eventId={selectedEvent.id} />}
-      {managementPanel === 'passcodes'
-        ? <PasscodeList key={selectedEventId} eventId={selectedEventId} store={store} openCodes={openCodes} remove={removePasscodes} token={sessionToken} refresh={refreshWorkspace} />
-        : <RegistrationAdmin key={selectedEvent.id + managementPanel} mode={managementPanel === 'settings' ? 'settings' : 'queue'} token={sessionToken} eventId={selectedEvent.id} refresh={refreshWorkspace} />}
-    </Modal>}
+    {adminTab==='events'&&!selectedEventId&&<p className="aru-paper">ยังไม่มีกิจกรรมทั่วไป เลือกสร้างกิจกรรมเพื่อเริ่มต้น</p>}
+    {adminTab==='report'&&selectedEventId&&<details className="aru-paper"><summary>สรุปกิจกรรมและผลประเมิน</summary>
+      <EventMonitor key={selectedEventId} token={sessionToken} eventId={selectedEventId} event={selectedEvent}/>
+    </details>}
+    {adminTab==='events'&&selectedEventId&&<>
+      <div className="aru-tabs" role="group" aria-label="ส่วนจัดการกิจกรรม">
+        {['ข้อมูลงาน','รับสมัคร','หน้างาน','Passcode'].map(name=><button key={name} aria-pressed={eventPanel===name} onClick={()=>choosePanel(name)}>{name}</button>)}
+      </div>
+      {['รับสมัคร','Passcode'].includes(eventPanel)&&<EventPolicySettings codes={eventPanel==='Passcode'} key={selectedEventId+eventPanel+'-policy'} token={sessionToken} eventId={selectedEventId} refresh={refreshWorkspace}/>}
+      {eventPanel==='รับสมัคร'&&<RegistrationAdmin key={selectedEventId} mode="queue" token={sessionToken} eventId={selectedEventId} refresh={refreshWorkspace}/>}
+      {eventPanel==='หน้างาน'&&<>
+        <EventMonitor key={selectedEventId} token={sessionToken} eventId={selectedEventId} event={selectedEvent}/>
+        <AttendanceSecuritySettings key={selectedEventId+'-security'} token={sessionToken} eventId={selectedEventId}/>
+      </>}
+      {eventPanel==='Passcode'&&<PasscodeList key={selectedEventId} eventId={selectedEventId} store={store} openCodes={openCodes} remove={removePasscodes} token={sessionToken} refresh={refreshWorkspace}/>}
+      {eventPanel==='รับสมัคร'&&<RegistrationAdmin key={selectedEventId+'-setup'} mode="settings" token={sessionToken} eventId={selectedEventId} refresh={refreshWorkspace}/>}
+    </>}
+    {store.events.length>0 && adminTab==='dashboard'&&<div className="aru-shortcuts">{(['รับสมัคร','หน้างาน','Passcode'] as const).map(name=><button type="button" key={name} onClick={()=>{navigate('events');setMulti(false);choosePanel(name)}}>{name}<ChevronRight size={16}/></button>)}</div>}
+
     {/* TAB 1: Dashboard Section */}
-    {(adminTab === 'all' || adminTab === 'dashboard') && (
+    {(adminTab === 'dashboard') && (
       <div className="space-y-5">
       <section className="bento p-5 sm:p-6" aria-label="ผู้ใช้ออนไลน์ในระบบ">
         <h2 className="text-lg font-extrabold text-slate-900">ออนไลน์ในระบบ</h2>
@@ -2245,7 +2244,7 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
     )}
 
     {/* TAB 2: Events & Codes Management */}
-    {(adminTab === 'all' || adminTab === 'events') && (
+    {adminTab==='events'&&selectedEventId&&eventPanel==='ข้อมูลงาน' && (
       <div className="grid gap-5 xl:grid-cols-[1.1fr_.9fr]">
         <section className="bento p-5 sm:p-6 shadow-sm">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
@@ -2313,7 +2312,28 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
             </div>
           </div>
 
-          {/* CSV Import Section */}
+        </section>
+
+        {/* Right column: Passcodes Pool + All Events */}
+        <div className="space-y-5">
+
+          <div className="bento p-5 shadow-sm">
+            <h2 className="text-lg font-extrabold text-slate-900">กิจกรรมทั้งหมดในระบบ</h2>
+            <div className="mt-3 space-y-2">
+              {store.events.map((e, i) => <button key={e.id} onClick={() => setSelectedEvent(e.id)} style={bannerBackground(e.banner_url) ? { backgroundImage: `linear-gradient(90deg,rgba(255,255,255,.96),rgba(255,255,255,.76)),${bannerBackground(e.banner_url)}`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined} className={cx('flex w-full items-center gap-3 rounded-xl p-3 text-left transition', e.id === selectedEventId ? 'bg-rose-50 border border-rose-200 shadow-sm' : 'bg-slate-50 hover:bg-slate-100')}>
+                <span className={cx('flex h-8 w-8 items-center justify-center rounded-lg text-sm font-bold', i === 0 ? 'bg-[#7c0a02] text-white' : 'bg-white text-slate-600 shadow-sm')}>0{i + 1}</span>
+                <span className="min-w-0 flex-1">
+                  <b className="block truncate text-sm font-bold text-slate-800">{e.title}</b>
+                  <small className="text-sm text-slate-500">{store.regs.filter(r => r.event_id === e.id).length} ลงทะเบียน</small>
+                </span>
+                <EventStatusPill status={e.status} />
+              </button>)}
+            </div>
+          </div>
+        </div>
+      </div>
+    )}
+    {adminTab==='events'&&eventPanel==='รับสมัคร'&&selectedEventId&&<details className="aru-paper"><summary>นำเข้าหรือผูกรายชื่อจาก CSV</summary>          {/* CSV Import Section */}
           <div className="mt-6 border-t border-slate-100 pt-5">
             <div className="flex items-center justify-between">
               <div>
@@ -2348,31 +2368,10 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
                 </button>
               </div>
             )}
-          </div>
-        </section>
-
-        {/* Right column: Passcodes Pool + All Events */}
-        <div className="space-y-5">
-
-          <div className="bento p-5 shadow-sm">
-            <h2 className="text-lg font-extrabold text-slate-900">กิจกรรมทั้งหมดในระบบ</h2>
-            <div className="mt-3 space-y-2">
-              {store.events.map((e, i) => <button key={e.id} onClick={() => setSelectedEvent(e.id)} style={bannerBackground(e.banner_url) ? { backgroundImage: `linear-gradient(90deg,rgba(255,255,255,.96),rgba(255,255,255,.76)),${bannerBackground(e.banner_url)}`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined} className={cx('flex w-full items-center gap-3 rounded-xl p-3 text-left transition', e.id === selectedEventId ? 'bg-rose-50 border border-rose-200 shadow-sm' : 'bg-slate-50 hover:bg-slate-100')}>
-                <span className={cx('flex h-8 w-8 items-center justify-center rounded-lg text-sm font-bold', i === 0 ? 'bg-[#7c0a02] text-white' : 'bg-white text-slate-600 shadow-sm')}>0{i + 1}</span>
-                <span className="min-w-0 flex-1">
-                  <b className="block truncate text-sm font-bold text-slate-800">{e.title}</b>
-                  <small className="text-sm text-slate-500">{store.regs.filter(r => r.event_id === e.id).length} ลงทะเบียน</small>
-                </span>
-                <EventStatusPill status={e.status} />
-              </button>)}
-            </div>
-          </div>
-        </div>
-      </div>
-    )}
+          </div></details>}
 
     {/* TAB 3: Attendance Report & Registered Students */}
-    {(adminTab === 'all' || adminTab === 'report') && (
+    {(adminTab === 'report') && (
       <div className="space-y-5">
         <section className="bento overflow-hidden shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-slate-100">
@@ -2444,9 +2443,9 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
       </div>
     )}
 
-    {(adminTab === 'all' || adminTab === 'users') && <><SingleStudent token={sessionToken} catalog={academicCatalog} refresh={refreshWorkspace} /><RosterUpload importError={importError} file={csvFile} setFile={setCsvFile} submit={() => importCsv(true)} /></>}
+    {adminTab==='users'&&<details className="aru-paper"><summary>เพิ่มนักศึกษาหรือนำเข้ารายชื่อ</summary><SingleStudent token={sessionToken} catalog={academicCatalog} refresh={refreshWorkspace} /><RosterUpload importError={importError} file={csvFile} setFile={setCsvFile} submit={() => importCsv(true)} /></details>}
     {/* TAB 4: User Accounts Management */}
-    {(adminTab === 'all' || adminTab === 'users') && (
+    {(adminTab === 'users') && (
       <section className="bento overflow-hidden shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-slate-100">
           <div>
@@ -2518,7 +2517,7 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
     )}
 
     {/* TAB 5: Academic Catalog (Faculties & Majors) */}
-    {(adminTab === 'all' || adminTab === 'catalog') && (
+    {(adminTab === 'catalog') && (
       <section className="bento overflow-hidden shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-slate-100">
           <div>
@@ -2570,7 +2569,7 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
         </div>
       </section>
     )}
-  </div>;
+  </div></div>;
 }
 
 function BulkActions({ eligible, selected, setSelection, label, remove }: {
