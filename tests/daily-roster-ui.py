@@ -52,6 +52,12 @@ def run(browser):
     ])], rules=[])
     changes = []
     bookings = []
+    day_changes=[]
+    help_forms=[]
+    if '--readiness' in sys.argv:
+        for d in days:
+            d.update(closes='2099-01-02',require_fixture=True,opens='2098-12-01')
+        days[0]['closed']=True
     previews=[]
     policy=dict(passcode_years=[2,3,4,5,6,7,8], revision=3,registered_count=3,capacity=800,
                 allow_overflow=False, onsite_overflow=False, reopen_when_available=True)
@@ -144,6 +150,34 @@ def run(browser):
                               scanners=[], log=[], codes=[], feedback=[])
             else:
                 result = dict(events=[event], time=NOW, trash=trash)
+        elif method=='admin_day_controls':
+            day_changes.append(q.post_data_json)
+            result=len(day_changes[-1]['p_days'])
+        elif method=='field_center':
+            args=q.post_data_json
+            action=args['p_action']
+            if action=='health':
+                result=dict(measured=NOW,cpu=97,ram=42,disk=20,latency=12,backup=NOW,restored=NOW)
+            if action=='inbox':
+                result=[dict(id='t1',created=NOW,student_id='mock',full_name='Test',note='เข้าไม่ได้',title='กีฬาสี')]
+            if action=='student':
+                result=dict(now=NOW,alerts=[dict(at=NOW,title='กีฬาสี',info='ยกเลิกการแข่งขัน M2')],
+                    games=[dict(day='2099-01-01',event='กีฬาสี',sport='ฟุตบอล',id=3,a='A',b='B',start='09:00',end='11:00',venue='สนาม')],
+                    days=[dict(day='2099-01-01',event='กีฬาสี',id='1',state='IN',venue='สนาม',remind=15,
+                               starts='2099-01-01T08:00:00+07:00',ends='2099-01-01T10:40:00+07:00')])
+            if action=='help':
+                help_forms.append(args['p'])
+                result=True
+            if action=='exceptions':
+                result=dict(rows=[dict(id='sample1',name='Demo',day='2099-01-02',issue='รอ Passcode')],duplicates=0)
+        elif method=='admin_meet_readiness':
+            fixture=dict(id=1,sport='ฟุตบอล',start='12:00',end='13:00',a='A',b='B',audience='all',
+                         capacity=20,total=2,held=False,limits=[],until='2099-01-02')
+            fixture['from']='2098-12-01'
+            result=dict(time=NOW,catalog=quota['catalog'],
+                rules=[dict(did='4',faculty_id='f',program='ภาษาไทย',cap=1,used=1,faculty='คณะทดสอบ')],
+                days=[dict(id=d['id'],assigned=0 if i==1 else 1,need=4,free=2 if i==1 else 5,
+                           games=[] if i==1 else [fixture]) for i,d in enumerate(days)])
         elif method == 'meet_empty_trash':
             args = q.post_data_json
             rows = args['p_items']
@@ -186,6 +220,42 @@ def run(browser):
             if '--shots' in sys.argv and width in (390,1366):
                 p.screenshot(path=f'tmp/ui063/{label}-{width}.png')
             assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),(label,width)
+    if '--center' in sys.argv:
+        p.locator('select[aria-label="เมนูผู้ดูแลระบบ"]').select_option('dashboard')
+        p.get_by_text('CPU 97%',exact=True).wait_for()
+        p.get_by_text('โหลดสูงหรือ API ตอบช้า',exact=False).wait_for()
+        p.get_by_text('นักศึกษาแจ้งปัญหา',exact=False).click()
+        p.get_by_text('เข้าไม่ได้',exact=True).wait_for()
+        check_width('health')
+        p.locator('.aru-rail').get_by_role('button',name='กิจกรรม',exact=True).click()
+        p.get_by_role('button',name='หลายวันและกีฬา',exact=True).click()
+        p.locator('.meet-title').first.click()
+        p.get_by_role('button',name='ตั้งค่าหลายวัน',exact=True).click()
+        p.get_by_text('เลือกทุกวันที่แก้ไขได้',exact=True).click()
+        p.locator('[name=match_limit]').fill('3')
+        p.locator('[name=allow_cancel]').select_option('no')
+        check_width('batch')
+        p.get_by_role('button',name='ตรวจสอบและบันทึก 15 วัน').click()
+        p.locator('dialog[open]').get_by_role('button',name='บันทึก',exact=True).click()
+        p.get_by_text('บันทึกแล้ว 15 วัน',exact=True).wait_for()
+        assert day_changes[0]['p_changes']==dict(match_limit=3,allow_cancel=False)
+        p.get_by_role('button',name='หน้างาน',exact=True).click()
+        p.get_by_role('button',name='รายการตกหล่น',exact=True).click()
+        p.get_by_text('sample1',exact=False).first.wait_for()
+        account.update(role='STUDENT')
+        p.evaluate("u=>sessionStorage.setItem('aru-user-v1',JSON.stringify(u))",account)
+        p.reload()
+        p.get_by_text('ยกเลิกการแข่งขัน M2',exact=False).wait_for()
+        p.get_by_text('เหลือ 10 นาที',exact=False).wait_for()
+        check_width('today')
+        p.get_by_text('แจ้งปัญหาให้สตาฟ',exact=True).click()
+        p.get_by_role('button',name='ระบุปัญหา').click()
+        p.locator('dialog[open]').get_by_role('textbox').fill('test field')
+        p.locator('dialog[open]').get_by_role('button',name='ส่งให้สตาฟ').click()
+        p.get_by_text('ส่งให้สตาฟตรวจสอบแล้ว',exact=True).wait_for()
+        assert help_forms==[dict(day='1',note='test field')] and not errors,(help_forms,errors)
+        print('PASS dashboard, alerts, help, bulk edits, exceptions, student agenda and reminders')
+        return
     if '--browser' in sys.argv:
         assert browser_policy['reads']==0
         p.locator('select[aria-label="เมนูผู้ดูแลระบบ"]').select_option('settings')
@@ -286,6 +356,29 @@ def run(browser):
         p.close()
         return
     p.locator('.meet-title').first.click()
+    if '--readiness' in sys.argv:
+        p.locator('.meet .aru-subtabs').get_by_text('ตรวจความพร้อม',exact=True).click()
+        review=p.locator('.meet-review')
+        review.locator('.mr-grid article').first.wait_for()
+        assert review.locator('.mr-grid article').count()==16
+        assert 'อาจขาด 2 รหัส' in review.inner_text() and 'ไม่มีคู่ให้จอง' in review.inner_text()
+        review.get_by_role('checkbox').check()
+        assert review.locator('.mr-grid article').count()==1
+        check_width('checks')
+        review.get_by_text('ลองเป็นนักศึกษา',exact=True).click()
+        review.get_by_label('ชั้นปี').select_option('2')
+        check_width('preview')
+        assert 'อยู่ในชั้นปีที่รับ Passcode' in review.inner_text()
+        review.locator('.ep-days button').nth(3).click()
+        assert 'โควตาสาขาเต็ม' in review.inner_text()
+        review.locator('.ep-days button').nth(2).click()
+        p.locator('.fp-game').first.click()
+        p.locator('.fp-apply').click()
+        review.get_by_text('ตรวจรายการจำลอง',exact=True).click()
+        review.get_by_text('ทดลองเลือกได้',exact=False).first.wait_for()
+        assert not bookings and not errors,(bookings,errors)
+        print('PASS 16-day readiness, missing scanner/match/codes, preview year, quota, responsive and no bookings')
+        return
     card = p.locator('.ep-roster')
     card.wait_for()
     assert '3 คน' in card.inner_text()

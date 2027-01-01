@@ -9,6 +9,7 @@ import { personalToken, savePersonalSession, clearPersonalSession, hasPersonalSe
 import { getDeviceSecret } from '@/lib/device-identity';
 import { LocationAccess, useLocationAccess } from './location-access';
 import { useSecureScan } from './scan-confirmation';
+import { GeneralGps, HostStatus, Inbox, SettingLog, StudentToday } from './field-center';
 import { AttendanceSecuritySettings } from './attendance-security-settings';
 import { StudentQr } from './student-qr';
 import { LiveAdmissionCount } from './register/admission-count';
@@ -27,7 +28,7 @@ import { readStudentFile } from '@/lib/student-file';
 import { OpenEvents } from './register/open-events';
 import { LoadingMark, ScanFlash, ScanReceipt, TicketFrame, Viewfinder, type ScanKind } from './feedback';
 import { BottomMenu, EventClock, hashSessionToken, FieldTools, VisitNotice, useVisits } from './field-tools';
-import { Station } from './field-live';
+import { Station, fetchBoard } from './field-live';
 import { QrPresentation } from './qr-presentation';
 import { AttendanceList } from './attendance-list';
 import { birthDateToInput } from '@/lib/birth-date';
@@ -405,6 +406,7 @@ function EventPass() {
     };
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('pageshow', refresh);
+    window.addEventListener('online', refresh);
     const applicationTimer = window.setInterval(() => {
       if (!pollTimer && storeRef.current.applications?.length) void refresh();
     }, 15000);
@@ -419,7 +421,7 @@ function EventPass() {
           else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') startFallback();
         });
     }).catch(() => startFallback());
-    return () => { disposed = true; window.clearInterval(applicationTimer); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('pageshow', refresh); stopFallback(); if (channel) void client.removeChannel(channel); };
+    return () => { disposed = true; window.clearInterval(applicationTimer); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('pageshow', refresh); window.removeEventListener('online', refresh); stopFallback(); if (channel) void client.removeChannel(channel); };
   }, [user?.id, user?.role, user?.study_year, sessionToken, expireSession]);
 
   async function enterAs() {
@@ -987,6 +989,10 @@ function EventPass() {
       )}
       {user?.role === 'STUDENT' && view === 'home' && sessionToken && isSupabaseConfigured &&
         <StudentOnline key={user.id} token={sessionToken} />}
+      {user?.role==='STUDENT'&&sessionToken&&workspaceReady&&isSupabaseConfigured&&<StudentToday key={user.id} token={sessionToken}
+        home={view==='home'} openQr={()=>setView('qr')} ordinary={studentRegs.map(r=>({id:r.event_id,
+          title:store.events.find(e=>e.id===r.event_id)?.title||'กิจกรรม',status:attendanceLabel(r)}))}/>}
+      {user?.role==='STAFF'&&sessionToken&&!scannerOn&&workspaceReady&&<Inbox token={sessionToken}/>}
       {user?.role==='STUDENT'&&view==='activities'&&<div className="aru-tabs mb-4" role="group" aria-label="หมวดกิจกรรม">{['เปิดรับสมัคร','ลงทะเบียนแล้ว','เข้าร่วมแล้ว'].map(name=><button type="button" key={name} aria-pressed={activityList===name} onClick={()=>chooseList(name)}>{name}</button>)}</div>}
       {view==='scanner'&&centralScanner&&!scannerOn&&<div className="aru-segments aru-stations mb-4">{['ทั่วไป','หลายวันและกีฬา'].map(name=><button key={name} aria-pressed={station===name} onClick={()=>setStation(name)}><ScanLine size={16}/>{name}</button>)}</div>}
       {user && sessionToken && workspaceReady && isSupabaseConfigured && !scannerOn && ['activities','scanner'].includes(view) && <CompetitionSchedule key={'schedule-' + user.id} token={sessionToken} role={user.role} />}
@@ -2168,7 +2174,8 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
     </div>}
     {area==='users'&&<div className="aru-segments"><button aria-pressed={!catalog} onClick={()=>setCatalog(false)}>บัญชีผู้ใช้</button><button aria-pressed={catalog} onClick={()=>setCatalog(true)}>คณะและสาขา</button></div>}
     {area==='settings'&&<>
-      <div className="aru-segments">{['ค่าเริ่มต้น','ความปลอดภัย','ถังขยะ'].map(name=><button key={name} aria-pressed={settingsTab===name} onClick={()=>setSettingsTab(name)}>{name}</button>)}</div>
+      <div className="aru-segments">{['ค่าเริ่มต้น','ความปลอดภัย','ประวัติ','ถังขยะ'].map(name=><button key={name} aria-pressed={settingsTab===name} onClick={()=>setSettingsTab(name)}>{name}</button>)}</div>
+      {settingsTab==='ประวัติ'&&<SettingLog token={sessionToken}/>}
       {settingsTab==='ความปลอดภัย'&&<BrowserPolicySettings token={sessionToken}/>}
       {settingsTab==='ค่าเริ่มต้น'&&<DefaultYears token={sessionToken}/>}
       {settingsTab==='ถังขยะ'&&<Meets role="ADMIN" token={sessionToken} shortcut="trash" stop={()=>{}}/>}
@@ -2185,6 +2192,8 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
         </select>
       </label>
     )}
+    {area==='dashboard'&&sessionToken&&<><HostStatus token={sessionToken}/><Inbox token={sessionToken}/></>}
+    {area==='settings'&&settingsTab==='ความปลอดภัย'&&selectedEventId&&<GeneralGps key={selectedEventId+'-gps'} token={sessionToken} event={selectedEventId}/>}
     {area==='settings'&&settingsTab==='ความปลอดภัย'&&selectedEventId&&<AttendanceSecuritySettings key={selectedEventId} token={sessionToken} eventId={selectedEventId}/>}
     {adminTab === 'dashboard' && (
       <div className="ep-admin-stats grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
@@ -2303,7 +2312,15 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
                 </div>
               </div>
               <label className="text-sm font-semibold text-slate-500">สถานะกิจกรรม
-                <select value={selectedEvent.status} onChange={e => updateEvent({ status: e.target.value as Event['status'] })} className="mt-1 block h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm">
+                <select value={selectedEvent.status} onChange={async e => {
+                  const status=e.target.value as Event['status'];
+                  if(status==='CLOSED' && sessionToken) {
+                    const b=await fetchBoard({token:sessionToken,eventId:selectedEvent.id}).catch(()=>undefined);
+                    const summary=b?'รหัสซ้ำ '+b.duplicates+' · จับคู่ผิด '+b.mismatch+' · รอรหัส '+b.missing+' คน · ยังไม่สแกนออก '+b.remaining+' คน':'ตรวจสอบยอดไม่ได้ กรุณาทบทวนยอดก่อนปิด';
+                    if(!await confirmAction(summary,{title:'ปิดกิจกรรม '+selectedEvent.title+'?',accept:'ปิดกิจกรรม'}))return;
+                  }
+                  updateEvent({status});
+                }} className="mt-1 block h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm">
                   <option value="ACTIVE">เปิดใช้งาน (Active)</option>
                   <option value="UPCOMING">กำลังจะมาถึง (Upcoming)</option>
                   <option value="CLOSED">ปิดกิจกรรม (Closed)</option>

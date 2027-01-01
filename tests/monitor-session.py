@@ -16,6 +16,7 @@ SECOND = '2dd59fb5-fdcb-4208-8a41-199ac1fbea22'
 def test_monitor(browser):
     page = browser.new_page(service_workers='block')
     page.set_default_timeout(12000)
+    page.add_init_script("window.pulses=[];Object.defineProperty(navigator,'vibrate',{value:x=>{pulses.push(x);return true}})")
     errors, waiting, monitor, heartbeat = [], [], [], []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('dialog', lambda dialog: (errors.append(dialog.type), dialog.dismiss()))
@@ -137,7 +138,7 @@ def test_monitor(browser):
     page.locator('select').filter(has=page.locator(f'option[value="{SECOND}"]')).first.select_option(SECOND)
     page.wait_for_timeout(500)
     assert monitor == [FIRST, SECOND], monitor
-    page.get_by_role('button', name='กิจกรรมทั่วไป', exact=True).click()
+    page.locator('.aru-rail').get_by_role('button', name='กิจกรรม', exact=True).click()
     delete = page.get_by_role('button', name='ลบกิจกรรมนี้', exact=True)
     delete.click()
     decision = page.locator('dialog.ep-decision[open]')
@@ -195,6 +196,7 @@ def test_monitor(browser):
     receipt = page.locator('.field-visit[open]')
     receipt.wait_for()
     assert 'เช็กอินสำเร็จ' in receipt.inner_text()
+    assert page.evaluate('pulses') == [100]
     page.keyboard.press('Escape')
     print('PASS station, anonymous live board, theme, mobile menu, expanded ticket and receipt')
 
@@ -256,6 +258,7 @@ def test_monitor(browser):
         check_ticket()
     assert live_canvas.evaluate('canvas => canvas.isConnected')
     nav.get_by_text('กิจกรรม', exact=True).click()
+    page.locator('.aru-tabs').get_by_text('ลงทะเบียนแล้ว',exact=True).click()
     page.locator('.meet-title').first.click()
     save = page.locator('.ep-picker .ep-save')
     save.wait_for()
@@ -265,6 +268,20 @@ def test_monitor(browser):
     assert save.evaluate("e => getComputedStyle(e).position") == 'static'
     assert page.evaluate('document.documentElement.scrollWidth') == 320
     print('PASS sports ticket loading, rotation, full-screen return, mobile calendar and QR clearance')
+    assert page.evaluate('pulses') == []
+    sports_days[0]['mine'].update(state='IN',arrived='2026-12-01T10:00:00Z')
+    page.evaluate("window.dispatchEvent(new Event('field-meet-update'))")
+    receipt.wait_for()
+    page.keyboard.press('Escape')
+    page.evaluate("window.dispatchEvent(new Event('field-meet-update'))")
+    page.wait_for_timeout(250)
+    assert page.evaluate('pulses') == [100]
+    sports_days[0]['mine'].update(state='DONE',finished='2026-12-01T10:01:00Z',code='TEST-ONLY')
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    receipt.wait_for()
+    assert 'TEST-ONLY' in receipt.inner_text() and page.evaluate('pulses') == [100,[100,60,100]]
+    page.keyboard.press('Escape')
+    print('PASS confirmed visits, no duplicate vibrations, reconnect and code')
     restore('ADMIN', [], expired=True)
     page.locator('#login-id').wait_for()
     assert not monitor and not heartbeat

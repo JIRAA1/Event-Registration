@@ -50,6 +50,7 @@ type Props = {
   now: number;
   signed: boolean;
   preview?: boolean;
+  simulation?: boolean;
   login?: () => void;
   save: (rows: Choice[]) => Promise<boolean>;
   extra?: (day: Schedule) => ReactNode;
@@ -73,6 +74,7 @@ const fixed = (d: Schedule, now: number) =>
   now >= Date.parse(d.ends) ||
   now < Date.parse(d.opens) ||
   now >= Date.parse(d.closes) ||
+  (booked(d) && d.allow_cancel===false) ||
   !!(d.mine && (now >= Date.parse(d.edits) || ['IN', 'DONE'].includes(d.mine.state)));
 const quotaBlock = (d: Schedule) => {
   if (booked(d)) return '';
@@ -85,7 +87,7 @@ const full = (d: Schedule) =>
   !!quotaBlock(d) || (!d.overflow[0] && d.counts[0] >= d.cap[0] && d.mine?.state !== 'BOOKED');
 const unavailable = (d: Schedule) => !!quotaBlock(d) || (full(d) && !d.waitlist);
 
-export function DayPicker({ event: e, now, signed, preview, login, save, extra }: Props) {
+export function DayPicker({ event: e, now, signed, preview, simulation, login, save, extra }: Props) {
   const days = e.days;
   const [focus, select] = useState(
     () =>
@@ -229,6 +231,10 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
       select(incomplete.day);
       tell('กรุณาตรวจสอบคู่เข้าชมวันที่ '+fmt(incomplete.day,{dateStyle:'medium'}));
       choose(incomplete.day);
+      return;
+    }
+    if (simulation) {
+      tell('ทดลองเลือกได้ ' + selected.length + ' วัน · ไม่มีการบันทึกหรือจองที่นั่ง');
       return;
     }
     if (await persist(rows)) {
@@ -427,6 +433,8 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
               </span>
             </button>
           </div>
+          {d.allow_cancel===false&&<small>วันนี้ไม่อนุญาตให้ยกเลิกหลังสมัคร</small>}
+          {d.match_limit && <small>จองได้สูงสุด {d.match_limit} คู่ต่อวัน</small>}
           {d.require_fixture && (!signed || !active.cat) && <small>เลือกอย่างน้อย 1 คู่ {!signed && '· เข้าสู่ระบบเพื่อเลือกคู่'}</small>}
           {!signed && d.has_limits && <small>เข้าสู่ระบบเพื่อตรวจสอบโควตาคณะและสาขา</small>}
           {d.limits?.filter((r) => r.kind !== 'unknown').map((r) => (
@@ -497,7 +505,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
               : invalid
                 ? 'ตรวจสอบรายการ'
                 : signed
-                  ? incomplete ? 'เลือกคู่เข้าชม' : 'ยืนยันการลงทะเบียน'
+                  ? incomplete ? 'เลือกคู่เข้าชม' : simulation ? 'ตรวจรายการจำลอง' : 'ยืนยันการลงทะเบียน'
                   : 'เข้าสู่ระบบเพื่อยืนยัน'}
             <ArrowRight size={16} />
           </button>

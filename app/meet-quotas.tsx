@@ -29,6 +29,7 @@ export function MeetQuotas({ event, day, token, request, refresh }: Props) {
   const [faculty, setFaculty] = useState('');
   const [program, setProgram] = useState('');
   const [capacity, setCapacity] = useState('');
+  const [also, setAlso] = useState<string[]>([]);
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [revision, reload] = useState(0);
@@ -54,7 +55,7 @@ export function MeetQuotas({ event, day, token, request, refresh }: Props) {
   const rules = data?.rules.filter((r) => r.did === day.id) ?? [];
   const find = (id: string, fac: string, name: string) =>
     data?.rules.find((r) => r.did === id && r.faculty_id === fac && r.program === name);
-  const affected = all ? event.days : [day];
+  const affected = all ? event.days : event.days.filter(d=>d.id===day.id||also.includes(d.id));
   const before = Object.fromEntries(affected.map((d) => [d.id, find(d.id, faculty, program)?.cap ?? null]));
   const cap = capacity === '' ? null : Number(capacity);
   const changed = Object.values(before).filter((old) => old !== cap).length;
@@ -64,6 +65,7 @@ export function MeetQuotas({ event, day, token, request, refresh }: Props) {
     setFaculty(fac);
     setProgram(name);
     setCapacity(String(find(day.id, fac, name)?.cap ?? ''));
+    setAlso([]);
     setAll(false);
     tell('');
     fail('');
@@ -75,7 +77,7 @@ export function MeetQuotas({ event, day, token, request, refresh }: Props) {
   }
   async function save() {
     if (busy || invalid || !changed || !current) return;
-    const scope = all ? 'ทั้ง ' + event.days.length + ' วัน' : date(day.day);
+    const scope = all ? 'ทั้ง ' + event.days.length + ' วัน' : affected.map(d=>date(d.day)).join(', ');
     const title = current.name + (program ? ' · ' + program : ' · ทั้งคณะ');
     setBusy(true);
     try {
@@ -100,10 +102,12 @@ export function MeetQuotas({ event, day, token, request, refresh }: Props) {
         program,
         cap,
         all,
+        also:all?[]:also,
         before,
       });
       setData(next);
-      setAll(false);
+      setAlso([]);
+    setAll(false);
       fail('');
       tell('บันทึกแล้ว · ' + title + ' · ' + scope + ' · ' + limit(cap));
       refresh();
@@ -192,6 +196,13 @@ export function MeetQuotas({ event, day, token, request, refresh }: Props) {
               ใช้กับกลุ่มนี้ทั้ง {event.days.length} วัน
             </label>
           )}
+          {!all&&event.days.length>1&&<details>
+            <summary>เพิ่มวันที่ใช้โควตานี้ · เลือกไว้ {affected.length} วัน</summary>
+            {event.days.filter(d=>d.id!==day.id).map(d=><label className="ep-quota-all" key={d.id}>
+              <input type="checkbox" checked={also.includes(d.id)}
+                onChange={ev=>setAlso(ev.target.checked?[...also,d.id]:also.filter(v=>v!==d.id))}/>{date(d.day)}
+            </label>)}
+          </details>}
           {invalid && <p role="alert">กรอกจำนวนเต็มตั้งแต่ 0 ถึง 999999999</p>}
           <button type="button" disabled={!current || invalid || !changed} onClick={() => void save()}>
             {busy ? 'กำลังบันทึก…' : 'บันทึกโควตา'}

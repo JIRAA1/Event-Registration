@@ -23,6 +23,9 @@ import { LocationAccess, useLocationAccess } from './location-access';
 import type { Html5Qrcode } from 'html5-qrcode';
 import { MeetShare } from './meet-share';
 import { MeetTrash, type RemovedMeet } from './meet-trash';
+import { DayControls } from './day-controls';
+import { Exceptions } from './field-center';
+import { MeetReadiness } from './meet-readiness';
 import { MeetQuotas } from './meet-quotas';
 import { DayPicker, type JoinFixture } from './day-picker';
 import { ScanHours } from './scan-hours';
@@ -85,6 +88,12 @@ type Day = {
   ends: string;
   counts: number[];
   has_limits?: boolean;
+  require_gps?: boolean;
+  lock_device?: boolean;
+  allow_cancel?: boolean;
+  allow_walkin?: boolean;
+  match_limit?: number|null;
+  remind_minutes?: number;
   require_fixture?: boolean;
   allow_fixture_overlap?: boolean;
   join_fixtures?: JoinFixture[] | null;
@@ -288,7 +297,11 @@ export default function Meets({
   useEffect(() => {
     if (role !== 'STUDENT') return;
     window.addEventListener('field-meet-update', reload);
-    return () => window.removeEventListener('field-meet-update', reload);
+    window.addEventListener('online', reload);
+    return () => {
+      window.removeEventListener('field-meet-update', reload);
+      window.removeEventListener('online', reload);
+    };
   }, [role, reload]);
   useVisits(
     events.flatMap((e) =>
@@ -1319,7 +1332,8 @@ function Scanner({ token, event, d, now, role }: Props & { d: Day }) {
             }}
           />
         )}
-        {result && <ScanReceipt kind={result.kind} title={result.title} />}
+        {result && <ScanReceipt kind={result.kind} title={result.title}
+          detail={['success','checkout','done'].includes(result.kind) ? 'บันทึกแล้ว · '+event.title+' · '+date(d.day) : undefined} />}
         {issue && <p role="alert">{issue}</p>}
       </Station>
       <small>ผลสแกนล่าสุดในรอบนี้ · สูงสุด 50 ครั้ง</small>
@@ -1449,6 +1463,7 @@ function Editor({ run, event, d, token }: { token?: string; run: Run; event?: Me
           const details = totals?.series
             ? [
                 'เข้าร่วมสะสม ' + totals.entered + ' คน · จบแล้ว ' + totals.complete + ' คน',
+                'รหัสซ้ำ '+totals.duplicates+' · จับคู่ผิด '+totals.mismatch,
                 'ยังไม่สแกนออก ' + totals.remaining + ' คน',
                 'รหัสยังไม่แจก ' + totals.free + ' รหัส · รอรหัส ' + totals.missing + ' คน',
               ].join('\n')
@@ -2169,12 +2184,15 @@ function RosterDownload({ token, event, day, count }: { token: string; event: Me
   );
 }
 
-function Admin({ event: e, token, run, now, accounts, faculties, assign, assignDays, reports:reportMode }: Props & ScannerTools & {reports?:boolean}) {
+function Admin({ event: e, token, run, now, reload, accounts, faculties, assign, assignDays, reports:reportMode }: Props & ScannerTools & {reports?:boolean}) {
   const directory = useMemo(() => new Map(accounts.map((a) => [a.student_id, a])), [accounts]);
   const [panel, visit] = useState(reportMode?'ผู้เข้าร่วม':'ภาพรวม');
   const [revoking, setRevoking] = useState(false);
   const panels = [
     ['ภาพรวม', Activity],
+    ['ตรวจความพร้อม', CheckCircle2],
+    ['ตั้งค่าหลายวัน', Settings2],
+    ['รายการตกหล่น', History],
     ['ตารางกิจกรรม', CalendarPlus],
     ['ลงทะเบียน', Link2],
     ['โควตา', Landmark],
@@ -2186,9 +2204,9 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
     ['ตารางแข่ง', Trophy],
   ] as const;
   const panelGroups = [
-    {label:'ข้อมูลงาน', items:['ภาพรวม','ตารางกิจกรรม','ตั้งค่า']},
+    {label:'ข้อมูลงาน', items:['ภาพรวม','ตรวจความพร้อม','ตั้งค่าหลายวัน','ตารางกิจกรรม','ตั้งค่า']},
     {label:'รับสมัคร',items:['ลงทะเบียน','โควตา']},
-    {label:'หน้างาน',items:['ผู้เข้าร่วม','ผู้สแกน','ประวัติ']},
+    {label:'หน้างาน',items:['ผู้เข้าร่วม','รายการตกหล่น','ผู้สแกน','ประวัติ']},
     {label:'Passcode',items:['Passcode']},
     ...(e.competition?[{label:'ตารางแข่ง',items:['ตารางแข่ง']}]:[]),
   ];
@@ -2469,7 +2487,11 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
           <button key={name} type="button" aria-pressed={panel===name} onClick={()=>openPanel(name)}><Icon size={16}/>{name}</button>)}
       </div>}
       {panel==='ตารางแข่ง' && <Schedule token={token} role="ADMIN" key={e.id} scope={e.id}/>}
-      <label className="ep-day-choice" hidden={panel==='ตารางแข่ง'}>
+      {panel==='ตั้งค่าหลายวัน'&&<DayControls key={e.id} event={e} token={token} now={now} refresh={()=>{reload();void fetchData()}}/>}
+      {panel==='รายการตกหล่น'&&<Exceptions key={e.id} token={token} event={e.id}/>}
+      {panel==='ตรวจความพร้อม' && <MeetReadiness key={e.id} event={e} token={token}
+        open={(target,day)=>{select(day);overview(false);openPanel(target)}}/>}
+      <label className="ep-day-choice" hidden={['ตารางแข่ง','ตรวจความพร้อม','ตั้งค่าหลายวัน','รายการตกหล่น'].includes(panel)}>
         วันสำหรับจัดการ
         <select
           value={d.id}

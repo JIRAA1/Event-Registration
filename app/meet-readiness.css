@@ -1,0 +1,16 @@
+.meet .meet-review{display:grid;gap:14px;min-width:0;margin:16px 0;font-size:14px}
+.meet .meet-review header,.meet .mr-actions,.meet .mr-filter,.meet .mr-grid b{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.meet .meet-review header{justify-content:space-between}
+.meet .meet-review .mr-filter{flex-direction:row;margin:0}
+.meet .mr-filter input{width:18px;height:18px}
+.meet .mr-grid,.meet .mr-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:12px;min-width:0}
+.meet .mr-grid article{display:grid;align-content:start;gap:6px;border:1px solid #cbd5e1;border-radius:16px;padding:14px;margin:0;background:#fff;color:#475569;min-width:0;font-size:13px}
+.meet .mr-grid b{color:#047857;font-size:15px}
+.meet .mr-grid [data-warn=true]{border-color:#fcd089;background:#fffbf1}
+.meet .mr-grid [data-warn=true] b{color:#92400e}
+.meet .mr-grid button{white-space:normal;height:auto;padding:9px;font-size:13px}
+.meet .mr-note{border-radius:12px;background:#eaf2ff;color:#164481;padding:12px;line-height:1.65}
+.meet .mr-inputs label,.meet .mr-inputs select,.meet .mr-inputs input{min-width:0;max-width:100%;width:100%}
+.meet .mr-inputs label{margin:0}
+.meet .mr-actions button{font-size:13px;min-height:42px;padding-inline:12px}
+.meet .meet-review>*{min-width:0}

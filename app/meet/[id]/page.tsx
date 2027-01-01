@@ -69,7 +69,8 @@ function RegistrationForm({ id }: { id: string }) {
           personal.title + ' · ' + new Date(d.day).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok' }),
         state: d.mine!.state,
         at: d.mine!.finished || d.mine!.arrived,
-        ends: d.ends,
+        ends: d.scan_end || d.ends,
+        code: d.mine!.code,
         single: d.minutes[0] === -1,
       })) || [],
     studentSession,
@@ -103,8 +104,13 @@ function RegistrationForm({ id }: { id: string }) {
   }, [id]);
   useEffect(() => {
     void reload();
-    const timer = setInterval(() => void reload(), 30000);
+    const refresh = () => { if (!document.hidden) void reload(); };
+    const timer = setInterval(refresh, 30000);
+    window.addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', refresh);
     return () => {
+      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', refresh);
       clearInterval(timer);
       revision.current++;
     };

@@ -294,7 +294,11 @@ export function VisitNotice() {
   useEffect(() => {
     const show = (e: Event) => {
       setCopyState('idle');
-      set((e as CustomEvent<Notice>).detail);
+      const next = (e as CustomEvent<Notice>).detail;
+      set(next);
+      // Only a confirmed attendance transition reaches this listener.
+      try { navigator.vibrate?.(next.phase === 'IN' ? 100 : [100, 60, 100]); }
+      catch { /* The visible receipt remains available without haptics. */ }
     };
     window.addEventListener('field-visit', show);
     return () => window.removeEventListener('field-visit', show);
@@ -303,7 +307,7 @@ export function VisitNotice() {
     if (!notice) return;
     const node = ref.current!;
     node.showModal();
-    const timer = notice.code && notice.phase !== 'IN' ? undefined : setTimeout(() => set(undefined), 5500);
+    const timer = notice.code && notice.phase !== 'IN' ? undefined : setTimeout(() => set(undefined), 10000);
     return () => {
       node.close();
       if (timer) clearTimeout(timer);
@@ -401,6 +405,7 @@ export function useVisits(
       const old = before.states.get(row.key);
       if (!old || old === row.state || !['BOOKED', 'IN'].includes(old) || !['IN', 'DONE'].includes(row.state))
         continue;
+      if (!row.at || !Number.isFinite(Date.parse(row.at))) continue;
       announceVisit({
         event: row.event,
         phase: row.state === 'IN' ? 'IN' : row.single ? 'DONE' : 'OUT',

@@ -15,6 +15,7 @@ function dateText(day: string) {
 function reason(day: Schedule, game: JoinFixture, ids: number[]) {
   if (!game.active) return 'นอกเวลาจอง';
   if (game.held) return '';
+  if(day.match_limit && !ids.includes(game.id) && ids.length>=day.match_limit) return 'เลือกครบ '+day.match_limit+' คู่แล้ว';
   if (game.quota?.unknown) return 'ตรวจสอบคณะกับสตาฟ';
   if (game.quota?.full) return 'โควตาคณะเต็ม';
   if (game.capacity!==null && game.total>=game.capacity) return 'ที่นั่งเต็ม';
@@ -37,6 +38,7 @@ function availability(game: JoinFixture) {
 }
 
 export function fixtureIssue(day: Schedule, ids: number[]) {
+  if(day.match_limit && ids.length>day.match_limit) return 'จองได้สูงสุด '+day.match_limit+' คู่';
   if (!ids.length && day.require_fixture) return 'เลือกอย่างน้อย 1 คู่';
   for (const id of ids) {
     const game=day.join_fixtures?.find(g=>g.id===id);
