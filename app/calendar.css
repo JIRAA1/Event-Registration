@@ -376,13 +376,13 @@
     gap: 8px;
   }
   .meet .ep-capacity button.ep-seat {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns:minmax(0,1fr) auto;
     padding: 10px;
     gap: 5px;
     margin: 10px 0;
   }
   .ep-capacity .ep-seat b {
-    text-align: left;
+    text-align: right;
     font-size: 0.9rem;
   }
   .ep-capacity .ep-seat progress {
@@ -456,6 +456,30 @@
 .meet .ep-game-policy {grid-template-columns:minmax(0,1fr) auto; align-items:center}
 .ep-game-policy>small {grid-column:1/-1}
 .meet .ep-game-policy small,.meet .ep-game-picker small {display:block;line-height:1.55;margin-top:4px}
-.meet .ep-game-picker label {display:grid;min-width:0;gap:6px;overflow-wrap:anywhere}
-.meet .ep-game-picker select {width:100%;min-width:0;max-width:100%;min-height:44px;text-overflow:ellipsis;padding:8px;border-radius:10px;border:1px solid var(--field-line);background:var(--field-surface);color:inherit}
-.meet .ep-game-picker [role=alert] {color:var(--field-bad)}
+.meet .ep-picker .save.ep-save {position:static; margin-top:16px; box-shadow:none}
+.meet .ep-game-policy > div {min-width:0; overflow-wrap:anywhere}
+.meet .ep-picker .ep-game-picker {grid-template-columns:minmax(0,1fr); padding:12px; margin-bottom:0}
+.meet .ep-picker .ep-game-picker h3 {font-size:1rem;margin:0;color:var(--field-ink)}
+.meet .ep-picker .ep-game-picker .fp-summary {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;padding:12px;text-align:left;white-space:normal;background:var(--field-surface);color:var(--field-ink);border:1px solid var(--field-line);box-shadow:none}
+.fp-badge,.fp-link {display:inline-flex;align-items:center;gap:2px;color:var(--field-accent)}
+.fp-summary[data-state="done"] .fp-badge {color:var(--field-good)}
+.fp-summary .fp-link {font-size:.85rem;white-space:nowrap}
+.fp-overview {overflow-wrap:anywhere;font-size:.9rem}
+.meet .fp-overview small {font-weight:400;color:var(--field-dim)}
+.meet .fp-summary[data-state="needed"] small {color:var(--field-bad)}
+@container (max-width:330px) {
+ .meet .ep-picker .fp-summary .fp-badge {display:none}
+ .meet .ep-picker .ep-game-picker .fp-summary {grid-template-columns:minmax(0,1fr) auto;padding:9px;gap:6px}
+ .meet .ep-picker .ep-save button:last-child {overflow-wrap:anywhere;white-space:normal;line-height:1.3}
+}
+
+.meet .ep-seat progress {appearance:none; border:none; background:var(--field-line);border-radius:8px;overflow:hidden}
+.meet .ep-seat progress::-webkit-progress-bar {background:var(--field-line)}
+.meet .ep-seat progress::-webkit-progress-value {background:var(--field-accent)}
+.meet .ep-seat progress::-moz-progress-bar {background:var(--field-accent)}
+.meet .ep-picker .ep-month[data-single=true] button {display:none}
+.meet .ep-picker .ep-month[data-single=true] {justify-content:center}
+.meet .ep-picker .ep-days button[data-tone=picked] {--bg:var(--wine);--fg:white}
+.meet .ep-picker .ep-tools {gap:8px}
+.meet .ep-picker .ep-columns>div,.meet .ep-picker .ep-detail {min-width:0;overflow-wrap:anywhere}
+.meet .ep-picker .ep-tools button {white-space:normal}

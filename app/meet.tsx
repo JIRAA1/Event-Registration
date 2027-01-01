@@ -86,6 +86,7 @@ type Day = {
   counts: number[];
   has_limits?: boolean;
   require_fixture?: boolean;
+  allow_fixture_overlap?: boolean;
   join_fixtures?: JoinFixture[] | null;
   limits?: { kind: 'faculty' | 'major' | 'unknown'; name: string; used: number; cap: number }[] | null;
   scan_start?: string;
@@ -2500,18 +2501,29 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
         </button>
         {e.competition&&<section className="ep-game-policy">
           <div><b>เลือกคู่เข้าชมตอนสมัคร · {date(d.day)}</b>
-            <small>{d.require_fixture?'ต้องจอง 1 คู่จึงจะสมัครวันนี้ได้':'สมัครวันนี้ได้โดยไม่ต้องจองคู่แข่ง'}</small>
+            <small>{d.require_fixture?'ต้องจองอย่างน้อย 1 คู่จึงจะสมัครวันนี้ได้':'สมัครวันนี้ได้โดยไม่ต้องจองคู่แข่ง'}</small>
           </div>
           <button type="button" className={d.require_fixture?'':'light'} role="switch" aria-label="บังคับเลือกคู่แข่งขัน"
             aria-checked={!!d.require_fixture} disabled={d.closed}
             onClick={async()=>{
               const required=!d.require_fixture;
               if(await confirmAction(required
-                ?'ผู้สมัครใหม่ต้องเลือก 1 คู่ หากไม่มีคู่ที่จองได้จะสมัครวันนี้ไม่ได้ ผู้สมัครเดิมยังคงสิทธิ์'
+                ?'ผู้สมัครใหม่ต้องเลือกอย่างน้อย 1 คู่ หากไม่มีคู่ที่จองได้จะสมัครวันนี้ไม่ได้ ผู้สมัครเดิมยังคงสิทธิ์'
                 :'ผู้สมัครใหม่จะเลือกคู่หรือข้ามก็ได้ ที่นั่งที่จองแล้วจะยังอยู่',
                 {title:date(d.day)+' · '+(required?'บังคับเลือกคู่แข่งขัน?':'ปิดการบังคับเลือกคู่?'),accept:'บันทึกเงื่อนไข'}))
                 await act('require_fixture',{day:d.id,required});
             }}>{d.require_fixture?'บังคับเลือก':'ไม่บังคับ'}</button>
+          <div><b>จองคู่ที่เวลาแข่งซ้อนกัน</b>
+            <small>{d.allow_fixture_overlap?'เลือกหลายคู่ในเวลาเดียวกันได้':'เลือกได้หลายคู่หากเวลาไม่ชนกัน'}</small>
+          </div>
+          <button type="button" className={d.allow_fixture_overlap?'':'light'} role="switch" aria-label="อนุญาตให้จองเวลาซ้อนกัน"
+            aria-checked={!!d.allow_fixture_overlap} disabled={d.closed}
+            onClick={async()=>{
+              const allow=!d.allow_fixture_overlap;
+              if(await confirmAction('ใช้กับการสมัครและการจองใหม่ของวันนี้ ที่นั่งเดิมยังคงอยู่ หากเป็นคนละกิจกรรม ทั้งสองกิจกรรมต้องอนุญาตให้เวลาซ้อนกัน',
+                {title:date(d.day)+(allow?' · อนุญาตให้เวลาซ้อนกัน?':' · ปิดการจองเวลาซ้อนกัน?'),accept:'บันทึกเงื่อนไข'}))
+                await act('fixture_overlap',{day:d.id,allow});
+            }}>{d.allow_fixture_overlap?'อนุญาต':'ไม่อนุญาต'}</button>
           <small>เปิดจองคู่ในแท็บตารางแข่งให้ตรงกับเวลารับสมัคร คู่ที่กำหนดให้สแกนเข้าก่อนจะไม่แสดงตอนสมัคร</small>
         </section>}
         <MeetShare key={e.id} event={e} run={act} />

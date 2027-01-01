@@ -107,6 +107,40 @@ begin
  begin perform match_seats('SECOND',ev,1,'reserve');exception when others then denied:=sqlerrm='ต้องมีสิทธิ์เข้าร่วมวันนี้ก่อน';end;
  assert denied and not exists(select from meet.seats);
 
+ -- Multi-match signup and standalone reservations share the same per-day policy.
+ declare policy jsonb; request jsonb; held_at timestamptz;
+ begin
+  policy:=jsonb_build_object('event',ev,'day',d,'allow',true);
+  request:=jsonb_build_object('event',ev,'rows',jsonb_build_array(jsonb_build_object(
+      'date',current_date+2,'cat',1,'fixtures',array[1,2,1],'allow',true)));
+  denied:=false;
+  begin perform meet_api('STAFF','fixture_overlap',policy);exception when others then denied:=true;end;
+  assert denied and not (select allow_fixture_overlap from meet.days where id=d);
+  denied:=false;
+  begin perform meet_api('SECOND','book',request);exception when others then denied:=sqlerrm like 'เวลาซ้อน%';end;
+  assert denied and not exists(select from meet.seats) and not exists(select from meet.entries where uid=extra);
+  perform meet_api('ADMIN','fixture_overlap',policy);
+  assert not (select allow_fixture_overlap from meet.days where id=d2);
+  perform meet_api('ADMIN','require_fixture',policy||'{"required":true}');
+  perform meet_api('SECOND','book',request);
+  assert (select count(*)=2 from meet.seats where uid=extra and with_registration);
+  assert not (match_seats('SECOND',ev,2)->>'linked')::boolean;
+  perform match_seats('SECOND',ev,2,'cancel');
+  assert (match_seats('SECOND',ev,1)->>'linked')::boolean;
+  perform match_seats('SECOND',ev,2,'reserve');
+  perform meet_api('ADMIN','fixture_overlap',policy||'{"allow":false}');
+  assert (select count(*)=2 from meet.seats where uid=extra);
+  perform match_seats('SECOND',ev,2,'cancel');
+  assert (match_seats('SECOND',ev,2)->>'time_conflict')::boolean;
+  assert (meet_api('SECOND','list','{}')#>>'{events,0,days,0,join_fixtures,1,time_conflict}')::boolean;
+  select stamp into held_at from meet.entries where did=d and uid=extra;
+  perform meet_api('SECOND','book',jsonb_build_object('event',ev,'rows',jsonb_build_array(
+   jsonb_build_object('date',current_date+2,'cat',0,'stamp',held_at))));
+  delete from meet.entries where uid=extra;
+  assert not exists(select from meet.seats);
+  perform meet_api('ADMIN','require_fixture',policy||'{"required":false}');
+  assert not meet.time_clash(extra,ev,1,game,false);
+ end;
  -- Day registration and a match must succeed together. Existing attendees stay untouched.
  declare f1 uuid; f2 uuid; dayrow jsonb; request jsonb; setting jsonb; saved_stamp timestamptz;
  begin

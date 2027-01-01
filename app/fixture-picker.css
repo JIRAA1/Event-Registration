@@ -1,0 +1,69 @@
+html:has(.fp-dialog[open]) { overflow:hidden }
+.fp-dialog {
+  --fp-tint:color-mix(in srgb,var(--field-accent) 8%,var(--field-surface));
+  padding:0; border:none; margin:auto; overflow:hidden; border-radius:22px;
+  background:var(--field-surface); color:var(--field-ink); font-size:15px; line-height:1.55;
+  width:min(590px,94vw); max-width:100%; max-height:min(88dvh,840px);
+  box-shadow:0 24px 70px #11182733;
+}
+.fp-dialog[open] { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto }
+.fp-dialog::backdrop { background:#0b122466; backdrop-filter:blur(3px) }
+.fp-dialog button {cursor:pointer}
+.fp-dialog button:disabled {cursor:default}
+.fp-dialog button:focus-visible {outline:3px solid #4a90ed;outline-offset:1px}
+.fp-dialog header,.fp-dialog footer {padding:16px 20px;min-width:0}
+.fp-dialog header {border-bottom:1px solid var(--field-line)}
+.fp-dialog header p,.fp-dialog small {color:var(--field-dim);font-size:.88em}
+.fp-title,.fp-dialog footer>div {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.fp-title h2 {font-size:1.3em;line-height:1.5;font-weight:750}
+.fp-title button,.fp-check {display:grid;place-items:center;border-radius:50%}
+.fp-title button {width:40px;height:40px;background:var(--field-alt)}
+.fp-dialog .fp-search {margin-top:12px;display:flex;align-items:center;gap:9px;color:var(--field-dim);background:var(--field-alt);padding:0 12px;border-radius:12px;border:1px solid var(--field-line)}
+.fp-dialog .fp-search:focus-within {border-color:var(--field-accent)}
+.fp-dialog .fp-search input {flex:1;min-width:0;width:100%;background:transparent;border:none;color:var(--field-ink);font-size:16px;height:44px;outline:none}
+.fp-sports {display:flex;gap:6px;overflow-x:auto;padding:4px 2px;margin-top:6px;scrollbar-width:thin}
+.fp-sports button {padding:7px 13px;flex:none;border:1px solid var(--field-line);border-radius:24px;font-size:.87em}
+.fp-sports button[aria-pressed=true],.fp-apply {background:#871c32;color:white;border-color:#871c32}
+.fp-list {background:var(--field-alt);overflow-y:auto;overscroll-behavior:contain;padding:14px 20px;min-width:0}
+.fp-list>p {text-align:center;padding:22px 0;color:var(--field-dim)}
+.fp-list>*+* {margin-top:10px}
+.fp-dialog .fp-game {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;
+  width:100%;min-height:100px;padding:14px;overflow-wrap:anywhere;text-align:left;color:var(--field-ink);
+  background:var(--field-surface);border:1px solid var(--field-line);border-radius:14px;
+}
+.fp-time,.fp-meta,.fp-status,.fp-missing {font-size:.87em;display:flex;align-items:center;gap:5px}
+.fp-time {color:var(--field-accent);font-weight:700;font-variant-numeric:tabular-nums}
+.fp-meta {color:var(--field-dim);grid-column:1;grid-row:2}
+.fp-teams {display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;grid-column:1;line-height:1.5}
+.fp-teams b {min-width:0;font-weight:650}
+.fp-teams span {color:var(--field-dim);font-size:.8em}
+.fp-check {width:24px;height:24px;border:1px solid var(--field-dim);grid-row:2/4;grid-column:2;justify-self:end}
+.fp-status {color:var(--field-good);grid-row:1;grid-column:2;font-weight:600;justify-self:end}
+.fp-status[data-blocked=true],.fp-missing,.fp-dialog footer p {color:var(--field-bad)}
+.fp-game[aria-pressed=true] {background:var(--fp-tint);border-color:var(--field-accent);box-shadow:inset 0 0 0 1px var(--field-accent)}
+.fp-game[aria-pressed=true] .fp-check {background:#871c32;border-color:#871c32;color:white}
+.fp-dialog .fp-game:disabled {opacity:1}
+.fp-game:disabled .fp-teams,.fp-game:disabled .fp-time {color:var(--field-dim)}
+.fp-game:disabled .fp-check {visibility:hidden}
+.fp-dialog footer {border-top:1px solid var(--field-line);padding-bottom:max(14px,env(safe-area-inset-bottom))}
+.fp-dialog footer p {font-size:.87em;margin-bottom:6px}
+.fp-dialog footer button {min-height:46px;padding:8px 12px;font-weight:650;border-radius:12px}
+.fp-reset {color:var(--field-dim)}
+.fp-apply {flex:1;max-width:320px}
+.fp-dialog footer button:disabled {opacity:.55}
+@media(max-width:640px) {
+ .fp-dialog {margin:auto 0 0;width:100%;border-radius:20px 20px 0 0;max-height:94dvh;font-size:14px}
+ .fp-dialog header,.fp-dialog footer,.fp-list {padding-inline:14px}
+ .fp-dialog header {padding-block:12px}
+ .fp-dialog .fp-game {padding:12px;gap:6px}
+ .fp-teams {grid-row:3;grid-column:1/-1;padding-right:32px}
+ .fp-time {grid-column:1/-1;grid-row:1}
+ .fp-status {grid-row:4;grid-column:1/-1;justify-self:start}
+ .fp-check {grid-row:1/4}
+}
+@media(max-height:510px) {
+ .fp-dialog {max-height:100dvh;overflow-y:auto}
+ .fp-dialog[open] {display:block}
+ .fp-dialog footer {position:sticky;bottom:0;background:var(--field-surface)}
+}

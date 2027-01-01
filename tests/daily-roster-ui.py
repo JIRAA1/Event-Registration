@@ -103,7 +103,11 @@ def run(browser):
             result=dict(event,role='STUDENT',time=NOW)
         elif method=='meet_api':
             action = q.post_data_json['p_action']
-            if action=='require_fixture':
+            if action=='fixture_overlap':
+                v=q.post_data_json['p']
+                days[int(v['day'])-1]['allow_fixture_overlap']=v['allow']
+                result=dict(ok=True)
+            elif action=='require_fixture':
                 v = q.post_data_json['p']
                 days[int(v['day'])-1]['require_fixture']=v['required']
                 result=dict(ok=True)
@@ -303,6 +307,13 @@ def run(browser):
         p.get_by_role('button',name='บันทึกเงื่อนไข').click()
         p.locator('.ep-game-policy [aria-checked=true]').wait_for()
         assert days[2]['require_fixture'] and not days[1].get('require_fixture')
+        select.select_option('4')
+        overlap=p.get_by_role('switch',name='อนุญาตให้จองเวลาซ้อนกัน')
+        overlap.click()
+        p.get_by_role('button',name='บันทึกเงื่อนไข').click()
+        p.wait_for_function('''()=>document.querySelector('[aria-label="อนุญาตให้จองเวลาซ้อนกัน"]')?.ariaChecked==='true' ''')
+        assert days[3]['allow_fixture_overlap'] and not days[2].get('allow_fixture_overlap')
+        select.select_option('3')
         p.get_by_role('button', name='กำหนดโควตาคณะและสาขา').click()
         panel = p.locator('.ep-quotas')
         panel.locator('select').nth(0).select_option('f')
@@ -330,8 +341,10 @@ def run(browser):
                      edits='2099-01-01T12:00:00+07:00', overflow=[True, False])
         game=dict(id=7,sport='ฟุตบอล',start='12:00',end='13:00',a='คณะทดสอบ',b='ผู้ชนะ M02',
                   active=True,capacity=29,total=19,held=False,audience='confirmed')
-        days[2]['join_fixtures']=[dict(game,id=6,quota=dict(cap=2,used=2,full=True)),game]
-        days[3]['join_fixtures']=[dict(game,id=8)]
+        simultaneous=dict(game,id=8,sport='บาสเกตบอล',a='คณะมนุษยศาสตร์และสังคมศาสตร์',b='คณะวิทยาศาสตร์และเทคโนโลยี',start='12:15')
+        following=dict(game,id=9,sport='วอลเลย์บอล',start='13:00',end='14:00')
+        days[2]['join_fixtures']=[dict(game,id=6,quota=dict(cap=2,used=2,full=True)),game,simultaneous,following]
+        days[3]['join_fixtures']=[dict(game,id=10),dict(simultaneous,id=11)]
         for n,kind in enumerate(['major','faculty']):
             days[n]['limits'] = [dict(kind=kind, cap=3, used=3, name='ภาษาไทย' if not n else 'คณะทดสอบ')]
         p.evaluate("u=>sessionStorage.setItem('aru-user-v1',JSON.stringify(u))", account)
@@ -351,25 +364,51 @@ def run(browser):
         p.get_by_role('button', name='เลือกวันที่ว่างทั้งหมด').click()
         assert days_ui.nth(2).get_attribute('aria-pressed') == 'true'
         assert all(days_ui.nth(i).get_attribute('aria-pressed') == 'false' for i in [0,1])
-        submit = p.locator('.ep-save').get_by_role('button',name='ยืนยันการลงทะเบียน')
-        submit.click()
+        dialog = p.locator('dialog.fp-dialog')
+        match = lambda number: dialog.locator('[data-match="'+str(number)+'"]')
+        p.locator('.ep-save').get_by_role('button',name='เลือกคู่เข้าชม').click()
         assert not bookings
-        fixture = p.locator('.ep-game-picker select').first
-        assert fixture.locator('option[value="6"]').get_attribute('disabled') is not None, fixture.evaluate('e=>e.outerHTML')
-        fixture.select_option('7')
+        assert match(6).is_disabled()
+        match(7).click()
+        assert match(8).is_disabled() and 'M7' in match(8).inner_text()
+        assert not match(9).is_disabled()
         for width in (320,390,1366):
             p.set_viewport_size(dict(width=width,height=844))
             p.wait_for_timeout(150)
             assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
-        submit.click()
-        p.locator('.ep-game-picker').wait_for(state='detached')
-        assert bookings[0][0]['fixture']==7 and 'fixture' not in bookings[0][1]
-        p.goto(ORIGIN+'/meet/'+EVENT)
-        p.locator('.ep-days button').nth(2).click()
-        p.locator('.ep-game-picker select').first.select_option('7')
+            assert dialog.evaluate('e=>e.scrollWidth<=e.clientWidth+1 && e.querySelector("footer").getBoundingClientRect().bottom<=innerHeight+1')
+            if '--capture' in sys.argv: p.screenshot(path='tmp/ui065/match068-'+str(width)+'.png')
+        p.set_viewport_size(dict(width=740,height=360))
+        assert dialog.evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+        p.set_viewport_size(dict(width=390,height=844))
+        dialog.get_by_role('button',name='วอลเลย์บอล',exact=True).click()
+        assert dialog.locator('.fp-game').count()==1
+        match(9).click()
+        dialog.locator('.fp-apply').click()
+        p.locator('.fp-summary').nth(1).click()
+        match(10).click()
+        assert match(11).is_enabled()
+        match(11).click()
+        dialog.locator('.fp-apply').click()
         p.locator('.ep-save').get_by_role('button',name='ยืนยันการลงทะเบียน').click()
         p.locator('.ep-game-picker').wait_for(state='detached')
-        assert len(bookings)==2 and bookings[-1][0]['fixture']==7
+        assert bookings[0][0]['fixtures']==[7,9] and bookings[0][1]['fixtures']==[10,11]
+        p.set_viewport_size(dict(width=375,height=812))
+        p.goto(ORIGIN+'/meet/'+EVENT)
+        p.locator('.ep-days button').nth(2).click()
+        dialog.get_by_role('searchbox').fill('M7')
+        assert dialog.locator('.fp-game').count()==1
+        match(7).click()
+        dialog.locator('.fp-apply').click()
+        p.wait_for_timeout(280)
+        if '--capture' in sys.argv: p.screenshot(path='tmp/ui065/signup068.png',full_page=True)
+        p.locator('.fp-summary').first.click()
+        dialog.locator('.fp-reset').click()
+        dialog.get_by_role('button',name='ปิดโดยไม่บันทึก').click()
+        p.locator('.ep-save').get_by_role('button',name='ยืนยันการลงทะเบียน').click()
+        p.locator('.ep-game-picker').wait_for(state='detached')
+        assert len(bookings)==2 and bookings[-1][0]['fixtures']==[7]
+        print('PASS overlap switch, time conflicts, adjacent slots, multi-match, filter and cancel')
         print('PASS direct registration link')
         print('PASS required and optional registration fixtures, blocked faculty and mobile widths')
         print('PASS admin and student quotas, all dates, unlimited, blocked groups, select all, responsive')

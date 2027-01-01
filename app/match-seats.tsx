@@ -14,7 +14,7 @@ const audiences = {
 type Audience = keyof typeof audiences;
 type Faculty = {id:string; name:string; used:number; cap:number|null};
 export type FixtureQuota = {unknown?:boolean; full:boolean; used:number; cap:number};
-type State = {enabled:boolean; faculties?:Faculty[]; quota?:FixtureQuota; linked?:boolean; audience:Audience; eligible:boolean; opens:string; closes:string; capacity:number|null; total:number; mine:boolean; enrolled:boolean; in_window:boolean};
+type State = {enabled:boolean;time_conflict?:boolean;allow_overlap?:boolean; faculties?:Faculty[]; quota?:FixtureQuota; linked?:boolean; audience:Audience; eligible:boolean; opens:string; closes:string; capacity:number|null; total:number; mine:boolean; enrolled:boolean; in_window:boolean};
 const localTime=(value:string)=>new Date(Date.parse(value)+7*3600000).toISOString().slice(0,16);
 const display=(value:string)=>new Date(value).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'short',timeStyle:'short'});
 
@@ -54,7 +54,7 @@ export default function MatchSeats({token,eventId,match,role}:{token:string;even
   if(!admin&&!state.enabled&&!state.mine)return null;
   const audience=audiences[state.audience]??audiences.confirmed;
   const eligible=state.eligible??state.enrolled;
-  const blocked=state.quota?.unknown?'กรุณาติดต่อสตาฟเพื่อตรวจสอบคณะ':state.quota?.full?'โควตาคณะสำหรับคู่นี้เต็มแล้ว':'';
+  const blocked=state.time_conflict?'เวลาชนกับคู่ที่จองแล้ว':state.quota?.unknown?'กรุณาติดต่อสตาฟเพื่อตรวจสอบคณะ':state.quota?.full?'โควตาคณะสำหรับคู่นี้เต็มแล้ว':'';
   const full=state.capacity!==null&&state.total>=state.capacity;
   return <section className="aru-seats">
     <h3>จองเข้าชม · {state.total} {state.capacity!==null?'/ '+state.capacity:'คน'}</h3>
@@ -99,6 +99,7 @@ export default function MatchSeats({token,eventId,match,role}:{token:string;even
         <p>{state.mine?'คุณจองคู่นี้แล้ว':!state.in_window?'อยู่นอกเวลาจอง':full?'ที่นั่งเต็มแล้ว':blocked?blocked:!eligible?'ยังไม่เข้าเงื่อนไขการจอง':'เปิดให้จองแล้ว'}</p>
         {state.linked&&<small>ที่นั่งนี้ผูกกับวันสมัคร หากต้องการยกเลิก ให้ยกเลิกวันนั้นในหน้าลงทะเบียน</small>}
         {state.quota&&!state.quota.unknown&&<small>โควตาคณะของคุณ · จองแล้ว {state.quota.used} / {state.quota.cap} คน</small>}
+        {!state.mine&&<small>{state.allow_overlap?'วันนี้อนุญาตให้จองคู่ที่เวลาซ้อนกัน':'เวลาแข่งต้องไม่ซ้อนกับคู่ที่จองไว้'}</small>}
         {!state.mine&&<small><b>{audience.label}</b> · {audience.help}</small>}
         <small>การจองเข้าชมไม่ให้ชั่วโมงหรือ Passcode ต้องได้สิทธิ์รายวันและสแกนตามเงื่อนไขกิจกรรม</small>
         {state.in_window&&!state.linked&&(state.mine||state.enabled&&eligible&&!full&&!blocked)&&
