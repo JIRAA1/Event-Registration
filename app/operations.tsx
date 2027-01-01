@@ -15,6 +15,47 @@ type Access = { token: string; eventId: string };
 const time = (v: string) => new Date(v).toLocaleString('th-TH', {timeZone:'Asia/Bangkok'});
 const button = 'min-h-11 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
 
+export function StudentOnline({token}: {token: string}) {
+  const [count, setCount] = useState<number | null | undefined>(undefined);
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+    let pending: AbortController | undefined;
+    async function refresh() {
+      if (document.hidden || pending || !client) return;
+      const request = pending = new AbortController();
+      const timeout = window.setTimeout(() => request.abort(), 8000);
+      try {
+        const {data, error} = await client.rpc('student_online_count', {p_token:token}).abortSignal(request.signal);
+        if (pending === request) setCount(!error && Number.isInteger(data) && data >= 0 ? data : null);
+      } catch {
+        if (pending === request) setCount(null);
+      } finally {
+        window.clearTimeout(timeout);
+        pending = undefined;
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 30000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('online', refresh);
+    return () => {
+      pending?.abort();
+      pending = undefined;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('online', refresh);
+    };
+  }, [token]);
+  return <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" data-student-online="">
+    <span className="inline-flex items-center gap-2 rounded-full border border-current/10 px-3 py-1.5 font-semibold tabular-nums" role="status">
+      <span aria-hidden="true" className={'size-2 rounded-full '+(count == null ? 'bg-slate-400' : 'bg-emerald-500')}/>
+      {count === undefined ? 'กำลังดูจำนวนออนไลน์…' : count === null ? 'รอข้อมูลออนไลน์' : `นักศึกษาออนไลน์ ${count.toLocaleString('th-TH')} คน`}
+    </span>
+    <span className="opacity-75">ทั้งระบบ · 2 นาทีล่าสุด</span>
+  </div>;
+}
+
 export function NetworkStatus() {
   const [status,setStatus] = useState('กำลังเชื่อมต่อ');
   useEffect(() => {

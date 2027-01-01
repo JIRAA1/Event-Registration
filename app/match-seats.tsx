@@ -18,12 +18,13 @@ export default function MatchSeats({token,eventId,match,role}:{token:string;even
   const admin=role==='ADMIN';
   const args={p_token:token,p_event:eventId,p_match:match};
   useEffect(()=>{
+    if(busy)return;
     let active=true;
     const load=async()=>{
       const n=seq.current;
       try{
         const next=await signupRpc<State>('match_seats',{p_token:token,p_event:eventId,p_match:match});
-        if(active&&seq.current===n){set(next);tell('')}
+        if(active&&seq.current===n){set(next);if(n===0)tell('')}
       }catch(e){if(active&&seq.current===n)tell(errorText(e))}
     };
     void load();
@@ -57,7 +58,8 @@ export default function MatchSeats({token,eventId,match,role}:{token:string;even
       <button type="submit" disabled={busy}>บันทึกการจอง</button>
     </form>:<>
       <small>{display(state.opens)} – {display(state.closes)} น.</small>
-      {role==='STUDENT'&&<><p>{state.mine?'คุณจองคู่นี้แล้ว':!state.enrolled?'ลงทะเบียนและได้รับที่นั่งของวันนี้ก่อนจองคู่แข่ง':!state.in_window?'อยู่นอกเวลาจอง':full?'ที่นั่งเต็มแล้ว':'การจองเพิ่มไม่เพิ่มสิทธิ์ Passcode'}</p>
+      {role==='STUDENT'&&<><p>{state.mine?'คุณจองคู่นี้แล้ว':!state.enrolled?'ลงทะเบียนและได้รับที่นั่งของวันนี้ก่อนจองคู่แข่ง':!state.in_window?'อยู่นอกเวลาจอง':full?'ที่นั่งเต็มแล้ว':'เปิดให้จองแล้ว'}</p>
+        <small>การจองที่นั่งไม่ให้ชั่วโมงหรือ Passcode ต้องสแกนเข้าร่วมตามเงื่อนไขของวันนั้น</small>
         {state.in_window&&(state.mine||state.enrolled&&!full)&&<button className="cs-main" disabled={busy} type="button" onClick={()=>void apply(state.mine?'cancel':'reserve')}>{state.mine?'ยกเลิกที่นั่ง':'จองเข้าชมคู่นี้'}</button>}</>}
     </>}
     {saved&&<p role="status">{saved}</p>}{error&&<p role="alert">{error}</p>}

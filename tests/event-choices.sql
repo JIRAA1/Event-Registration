@@ -13,6 +13,21 @@ begin
   insert into app_sessions(user_id,token_hash,expires_at) values(t,encode(digest(actor_role,'sha256'),'hex'),now()+interval '1 hour');
   if actor_role='STUDENT' then learner:=t;elsif actor_role='SECOND' then extra:=t;end if;
  end loop;
+ update app_sessions set last_seen_at=now()-interval '30 seconds';
+ insert into app_sessions(user_id,token_hash,expires_at,last_seen_at)
+ values(learner,encode(digest('other-device','sha256'),'hex'),now()+interval '1 hour',now());
+ assert student_online_count('STUDENT')=2;
+ update app_sessions set last_seen_at=now()-interval '3 minutes' where user_id=extra;
+ assert student_online_count('STUDENT')=1;
+ assert student_online_count('STUDENT')=(admin_system_presence('ADMIN')->>'students')::int;
+ update app_sessions set last_seen_at=now(),expires_at=now()-interval '1 minute' where user_id=extra;
+ assert student_online_count('STUDENT')=1;
+ foreach actor_role in array array['STAFF','CLUB','ADMIN','SECOND','invalid'] loop
+  denied:=false;
+  begin perform student_online_count(actor_role);exception when insufficient_privilege then denied:=true;end;
+  assert denied;
+ end loop;
+ update app_sessions set expires_at=now()+interval '1 hour' where user_id=extra;
  perform admin_passcode_defaults('ADMIN','{"academic_year":2569,"enrollment_years":[2569,2567]}');
  insert into events(title,activity_hours,online_registration) values('Ordinary',4,true) returning id into ordinary;
  assert (student_open_events('STUDENT')#>>'{0,passcode_eligible}')::boolean;
@@ -83,6 +98,14 @@ begin
  perform match_seats('SECOND',ev,1,'reserve');
  update meet.entries set state='CANCEL' where did=d and uid=extra;
  assert not exists(select from meet.seats);
+ update meet.entries set state='WAIT' where did=d and uid=extra;
+ denied:=false;
+ begin perform match_seats('SECOND',ev,1,'reserve');exception when others then denied:=sqlerrm='ต้องมีสิทธิ์เข้าร่วมวันนี้ก่อน';end;
+ assert denied;
+ delete from meet.entries where did=d and uid=extra;
+ denied:=false;
+ begin perform match_seats('SECOND',ev,1,'reserve');exception when others then denied:=sqlerrm='ต้องมีสิทธิ์เข้าร่วมวันนี้ก่อน';end;
+ assert denied and not exists(select from meet.seats);
  assert not exists(select from meet.codes where uid is not null);
  update meet.entries set state='IN',eligible=true where did=d and uid=learner;
  draft:=draft||jsonb_build_object('day',d,'years','[]'::jsonb);

@@ -74,6 +74,8 @@ def run(browser):
         result = {}
         if method=='ops_ping':
             result=True
+        elif method == 'student_online_count':
+            result=128
         elif method == 'load_workspace':
             result = dict(success=True, user=account, users=[account], events=general, registrations=[], passcodes=[])
         elif method == 'heartbeat_session':
@@ -316,6 +318,9 @@ def run(browser):
         p.evaluate("u=>sessionStorage.setItem('aru-user-v1',JSON.stringify(u))", account)
         p.set_viewport_size({'width': 375, 'height': 812})
         p.reload()
+        online=p.get_by_text('นักศึกษาออนไลน์ 128 คน',exact=True)
+        online.wait_for(state='visible')
+        assert online.bounding_box()['x']+online.bounding_box()['width'] <= 375
         p.locator('.student-mobile-nav').get_by_role('button',name='กิจกรรม',exact=True).click()
         p.locator('.meet-title').first.click()
         days_ui = p.locator('.ep-days button')

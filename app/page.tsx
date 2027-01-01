@@ -37,7 +37,7 @@ import {Analytics} from './visuals';
 import {CameraTools} from './camera-tools';
 import {Trophy, Camera, CameraOff, Save, Activity, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Award, Bell, BookOpen, Building2, Calendar, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clipboard, Clock3, Download, ExternalLink, Eye, FileSpreadsheet, FileUp, Filter, Gauge, GraduationCap, Layers, LayoutDashboard, Loader2, Lock, LogOut, MapPin, Menu, Phone, Plus, QrCode, RefreshCw, ScanLine, Search, Settings2, ShieldCheck, Sparkles, Ticket, Trash2, Unlock, UserCheck, Users, UserX, X, Zap } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import { NetworkStatus, ScanHistory, Survey, Monitor as EventMonitor, isCloudEventId, localScanFailure } from './operations';
+import { NetworkStatus, StudentOnline, ScanHistory, Survey, Monitor as EventMonitor, isCloudEventId, localScanFailure } from './operations';
 import { bannerBackground, bannerWarning } from '@/lib/event-banner';
 import { soundEngine } from '@/lib/sound';
 import { ARU_CATALOG } from '@/lib/aru-catalog';
@@ -985,6 +985,8 @@ function EventPass() {
           <p>{user.full_name} · ชั้นปีที่ {user.study_year}</p>
         </header>
       )}
+      {user?.role === 'STUDENT' && view === 'home' && sessionToken && isSupabaseConfigured &&
+        <StudentOnline key={user.id} token={sessionToken} />}
       {user?.role==='STUDENT'&&view==='activities'&&<div className="aru-tabs mb-4" role="group" aria-label="หมวดกิจกรรม">{['เปิดรับสมัคร','ลงทะเบียนแล้ว','เข้าร่วมแล้ว'].map(name=><button type="button" key={name} aria-pressed={activityList===name} onClick={()=>chooseList(name)}>{name}</button>)}</div>}
       {view==='scanner'&&centralScanner&&!scannerOn&&<div className="aru-segments aru-stations mb-4">{['ทั่วไป','หลายวันและกีฬา'].map(name=><button key={name} aria-pressed={station===name} onClick={()=>setStation(name)}><ScanLine size={16}/>{name}</button>)}</div>}
       {user && sessionToken && workspaceReady && isSupabaseConfigured && !scannerOn && ['activities','scanner'].includes(view) && <CompetitionSchedule key={'schedule-' + user.id} token={sessionToken} role={user.role} />}
