@@ -35,6 +35,9 @@ def run(browser):
         dict(semi, id=6, a='@4', b='@5', byea=False, day=dates[2], round='final'),
     ])
 
+    seat = dict(enabled=True, capacity=600, total=18, mine=False, enrolled=False, in_window=True,
+                opens='2098-12-01T00:00:00Z', closes='2098-12-31T00:00:00Z', audience='all')
+
     def intercept(route):
         q = route.request
         if q.url.startswith(ORIGIN+'/') and q.method == 'GET' and '/rest/' not in q.url and '/api/' not in q.url:
@@ -63,8 +66,12 @@ def run(browser):
                              threshold=30,radius=100,venue='สนาม',starts='2099-01-01T10:00:00Z',ends='2099-01-01T20:00:00Z')
                     result['events']=[dict(id=EVENT,competition=True,days=[day],title='กีฬาภายใน',published=True,max_days=1)]
         elif method == 'match_seats':
-            result = dict(enabled=True, capacity=600, total=18, mine=False, enrolled=True, in_window=False,
-                          opens='2098-12-01T00:00:00Z', closes='2098-12-31T00:00:00Z')
+            args = q.post_data_json
+            if args.get('p_action') == 'configure':
+                seat.update(args['p_data'])
+            if args.get('p_action') == 'reserve':
+                seat.update(mine=True, total=19)
+            result = dict(seat, eligible=seat['audience']=='all')
         elif method == 'competition_schedule':
             params = q.post_data_json
             action, body = params['p_action'], params['p_data']
@@ -215,7 +222,15 @@ def run(browser):
         assert not button('เลือก').count()
         button('รายวัน').click()
         p.locator('.cs-card').nth(1).click()
-        assert not p.locator('.cs-box .cs-main').count()
+        if r == 'STUDENT':
+            button('จองเข้าชมคู่นี้').click()
+            button('ยกเลิกที่นั่ง').wait_for()
+            assert seat['mine'] and not seat['enrolled']
+            assert 'ไม่ให้ชั่วโมงหรือ Passcode' in p.locator('.aru-seats').inner_text()
+            clean()
+            seat.update(mine=False, audience='confirmed')
+        else:
+            assert not p.locator('.cs-box .cs-main').count()
     login('ADMIN')
     p.set_viewport_size({'width':390,'height':860})
     p.locator('.aru-rail select').select_option('events')
@@ -258,6 +273,17 @@ def run(browser):
     button('ขนาดจริง').click()
     p.locator('.cs-final').click()
     p.locator('.aru-seats form').wait_for()
+    audience = p.locator('.aru-seats select')
+    assert audience.input_value()=='confirmed'
+    for policy in ['waitlist','attended','all','confirmed']:
+        audience.select_option(policy)
+        button('บันทึกการจอง').click()
+        p.get_by_text('บันทึกที่นั่งแล้ว',exact=True).wait_for()
+        assert seat['audience']==policy
+    for width in [320,390,768,1366]:
+        p.set_viewport_size(dict(width=width, height=800))
+        clean()
+    p.set_viewport_size(dict(width=390, height=860))
     clean()
     button('แก้ไขการแข่งขัน').click()
     for w in [320, 768, 1366]:

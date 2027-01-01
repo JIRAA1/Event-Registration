@@ -81,7 +81,7 @@ html:not(.field-dark) .app-shell:has(.app-header) {
 .aru-seats form,.aru-seats,.aru-paper>label{display:grid;gap:10px;min-width:0}
 .aru-paper>label{margin:14px 0}
 .aru-seats form label{display:block;min-width:0}
-.aru-seats input:not([type=checkbox]),.aru-rail select {background:var(--field-surface);color:var(--field-ink);border:1px solid var(--field-line);min-width:0;width:100%;min-height:44px;padding:8px;border-radius:10px}
+.aru-seats input:not([type=checkbox]),.aru-seats select,.aru-rail select {background:var(--field-surface);color:var(--field-ink);border:1px solid var(--field-line);min-width:0;width:100%;min-height:44px;padding:8px;border-radius:10px}
 .aru-seats button {min-height:44px;background:var(--aru-primary);border-radius:10px;color:white;padding:9px 12px}
 .aru-seats [role=alert]{color:var(--field-bad)}
 .aru-stations{max-width:680px;margin-left:auto;margin-right:auto}

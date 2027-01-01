@@ -5,12 +5,20 @@ import {signupRpc,errorText} from '@/lib/event-registration';
 import {LoadingMark} from './feedback';
 import {confirmAction} from './action-dialog';
 
-type State = {enabled:boolean; opens:string; closes:string; capacity:number|null; total:number; mine:boolean; enrolled:boolean; in_window:boolean};
+const audiences = {
+  confirmed: {label:'ผู้ได้ที่นั่งรายวัน', help:'ต้องได้ที่นั่งของวันแข่งหรือสแกนเข้าแล้ว คิวสำรองยังจองไม่ได้'},
+  waitlist: {label:'ผู้ได้ที่นั่งและคิวสำรอง', help:'รวมผู้รอคิวของวันแข่ง การจองคู่แข่งไม่ทำให้เลื่อนคิว'},
+  attended: {label:'ผู้สแกนเข้าแล้ว', help:'ต้องสแกนเข้าในวันแข่งก่อน รวมผู้ที่เข้าร่วมครบแล้ว'},
+  all: {label:'นักศึกษาทุกคน', help:'จองได้แม้ไม่ได้สมัครรายวัน ที่นั่งเข้าชมแยกจากโควตากิจกรรม'},
+} as const;
+type Audience = keyof typeof audiences;
+type State = {enabled:boolean; audience:Audience; eligible:boolean; opens:string; closes:string; capacity:number|null; total:number; mine:boolean; enrolled:boolean; in_window:boolean};
 const localTime=(value:string)=>new Date(Date.parse(value)+7*3600000).toISOString().slice(0,16);
 const display=(value:string)=>new Date(value).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'short',timeStyle:'short'});
 
 export default function MatchSeats({token,eventId,match,role}:{token:string;eventId:string;match:number;role:string}) {
   const [state,set]=useState<State>();
+  const [choice,choose]=useState<Audience>('confirmed');
   const [error,tell]=useState('');
   const [busy,wait]=useState(false);
   const [saved,notify]=useState('');
@@ -24,7 +32,7 @@ export default function MatchSeats({token,eventId,match,role}:{token:string;even
       const n=seq.current;
       try{
         const next=await signupRpc<State>('match_seats',{p_token:token,p_event:eventId,p_match:match});
-        if(active&&seq.current===n){set(next);if(n===0)tell('')}
+        if(active&&seq.current===n){set(next);if(n===0){choose(next.audience??'confirmed');tell('')}}
       }catch(e){if(active&&seq.current===n)tell(errorText(e))}
     };
     void load();
@@ -33,7 +41,7 @@ export default function MatchSeats({token,eventId,match,role}:{token:string;even
   },[token,eventId,match,admin,busy]);
   async function apply(action:string,p_data:Record<string,unknown>={}){
     if(busy)return;
-    if(action==='cancel'&&!await confirmAction('การลงทะเบียนรายวันยังคงอยู่',{title:'ยกเลิกการจองคู่นี้?',accept:'ยกเลิกที่นั่ง',danger:true}))return;
+    if(action==='cancel'&&!await confirmAction('ยกเลิกเฉพาะที่นั่งเข้าชมคู่นี้ ไม่มีผลต่อการลงทะเบียนรายวัน',{title:'ยกเลิกการจองคู่นี้?',accept:'ยกเลิกที่นั่ง',danger:true}))return;
     wait(true);seq.current++;tell('');notify('');
     try{
       const next=await signupRpc<State>('match_seats',{...args,p_action:action,p_data});
@@ -42,25 +50,40 @@ export default function MatchSeats({token,eventId,match,role}:{token:string;even
   }
   if(!state)return error?<p role="alert">{error}</p>:<LoadingMark label="ตรวจสอบที่นั่ง"/>;
   if(!admin&&!state.enabled&&!state.mine)return null;
+  const audience=audiences[state.audience]??audiences.confirmed;
+  const eligible=state.eligible??state.enrolled;
   const full=state.capacity!==null&&state.total>=state.capacity;
   return <section className="aru-seats">
     <h3>จองเข้าชม · {state.total} {state.capacity!==null?'/ '+state.capacity:'คน'}</h3>
     {admin?<form onSubmit={e=>{
       e.preventDefault();
       const f=new FormData(e.currentTarget);
-      void apply('configure',{enabled:f.has('enabled'),capacity:f.get('capacity')||null,
+      void apply('configure',{enabled:f.has('enabled'),audience:choice,capacity:f.get('capacity')||null,
         opens:f.get('opens')+'+07:00',closes:f.get('closes')+'+07:00'});
     }}>
-      <label><input type="checkbox" name="enabled" defaultChecked={state.enabled}/> เปิดจองเฉพาะผู้ลงทะเบียนรายวันแล้ว</label>
+      <label><input type="checkbox" name="enabled" defaultChecked={state.enabled}/> เปิดจองที่นั่งคู่นี้</label>
+      <label>ผู้มีสิทธิ์จอง
+        <select name="audience" value={choice} disabled={busy} onChange={e=>{choose(e.target.value as Audience);notify('')}}>
+          {(Object.keys(audiences) as Audience[]).map(key=><option key={key} value={key}>{audiences[key].label}</option>)}
+        </select>
+      </label>
+      <small>{audiences[choice].help} · การจองไม่ให้ชั่วโมงหรือ Passcode</small>
+      {state.total>0&&<small>เปลี่ยนเงื่อนไขหรือปิดรับจองแล้ว ที่นั่งเดิมยังคงอยู่</small>}
       <label>จำนวนที่นั่ง (เว้นว่างหากไม่จำกัด)<input name="capacity" type="number" min={Math.max(1,state.total)} max="1000000" defaultValue={state.capacity??''}/></label>
       <label>เปิดจอง (เวลาไทย)<input name="opens" required type="datetime-local" defaultValue={localTime(state.opens)}/></label>
       <label>ปิดจอง (ไม่เกินเวลาเริ่มแข่ง)<input name="closes" required type="datetime-local" defaultValue={localTime(state.closes)}/></label>
       <button type="submit" disabled={busy}>บันทึกการจอง</button>
     </form>:<>
       <small>{display(state.opens)} – {display(state.closes)} น.</small>
-      {role==='STUDENT'&&<><p>{state.mine?'คุณจองคู่นี้แล้ว':!state.enrolled?'ลงทะเบียนและได้รับที่นั่งของวันนี้ก่อนจองคู่แข่ง':!state.in_window?'อยู่นอกเวลาจอง':full?'ที่นั่งเต็มแล้ว':'เปิดให้จองแล้ว'}</p>
-        <small>การจองที่นั่งไม่ให้ชั่วโมงหรือ Passcode ต้องสแกนเข้าร่วมตามเงื่อนไขของวันนั้น</small>
-        {state.in_window&&(state.mine||state.enrolled&&!full)&&<button className="cs-main" disabled={busy} type="button" onClick={()=>void apply(state.mine?'cancel':'reserve')}>{state.mine?'ยกเลิกที่นั่ง':'จองเข้าชมคู่นี้'}</button>}</>}
+      {role==='STUDENT'&&<>
+        <p>{state.mine?'คุณจองคู่นี้แล้ว':!state.in_window?'อยู่นอกเวลาจอง':full?'ที่นั่งเต็มแล้ว':!eligible?'ยังไม่เข้าเงื่อนไขการจอง':'เปิดให้จองแล้ว'}</p>
+        {!state.mine&&<small><b>{audience.label}</b> · {audience.help}</small>}
+        <small>การจองเข้าชมไม่ให้ชั่วโมงหรือ Passcode ต้องได้สิทธิ์รายวันและสแกนตามเงื่อนไขกิจกรรม</small>
+        {state.in_window&&(state.mine||state.enabled&&eligible&&!full)&&
+          <button className="cs-main" disabled={busy} type="button" onClick={()=>void apply(state.mine?'cancel':'reserve')}>
+            {state.mine?'ยกเลิกที่นั่ง':'จองเข้าชมคู่นี้'}
+          </button>}
+      </>}
     </>}
     {saved&&<p role="status">{saved}</p>}{error&&<p role="alert">{error}</p>}
   </section>
