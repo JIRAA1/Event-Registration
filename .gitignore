@@ -12,3 +12,9 @@ audit_registration.py
 compare_registration.py
 *.tar.gz
 tmp/
+
+# Local load tests that contain server access details
+tests/eventpass-performance.py
+tests/server-lab.py
+tests/field-scenario.cjs
+tests/run-isolated-load.ps1
