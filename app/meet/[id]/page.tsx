@@ -9,6 +9,7 @@ import RememberLogin from '@/app/remember-login';
 import {personalToken,savePersonalSession} from '@/lib/personal-session';
 import { getDeviceSecret } from '@/lib/device-identity';
 import { bannerBackground } from '@/lib/event-banner';
+import BrowserGate from '../../browser-gate';
 import { Booking, api, type Meet } from '../../meet';
 import { FieldTools, hashSessionToken, VisitNotice, useVisits } from '../../field-tools';
 import styles from './registration.module.css';
@@ -45,7 +46,7 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : 'เชื�
 
 export default function Registration() {
   const { id } = useParams<{ id: string }>();
-  return <RegistrationForm key={id} id={id} />;
+  return <BrowserGate><RegistrationForm key={id} id={id} /></BrowserGate>;
 }
 function RegistrationForm({ id }: { id: string }) {
   const [info, setInfo] = useState<Info | null>();

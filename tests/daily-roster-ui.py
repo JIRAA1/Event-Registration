@@ -60,10 +60,11 @@ def run(browser):
     trash = [dict(id=str(n), title='กิจกรรมทดสอบ', deleted='2098-12-0%dT10:00:00Z' % n)
              for n in range(1, 5)] if '--trash' in sys.argv else []
     purged = []
+    browser_policy = dict(required=True, fail=False, reads=0, writes=[])
 
     def intercept(route):
         q = route.request
-        if q.method == 'GET' and (q.url == ORIGIN+'/' or q.url == ORIGIN+'/meet/'+EVENT or q.url.startswith(ORIGIN+'/_next/static/')):
+        if q.method == 'GET' and (q.url == ORIGIN+'/' or q.url in (ORIGIN+'/meet/'+EVENT, ORIGIN+'/register/'+EVENT, ORIGIN+'/kiosk') or q.url.startswith(ORIGIN+'/_next/static/')):
             return route.continue_()
         if '/rest/v1/rpc/' not in q.url:
             return route.abort()
@@ -73,7 +74,17 @@ def run(browser):
             return route.fulfill(status=200, headers=h)
         method = q.url.split('/')[-1]
         result = {}
-        if method=='ops_ping':
+        if method=='browser_required':
+            browser_policy['reads'] += 1
+            if browser_policy['fail']:
+                return route.fulfill(status=503, headers=h, json=dict(message='offline'))
+            result=browser_policy['required']
+        elif method=='admin_set_browser_required':
+            args=q.post_data_json
+            assert args['p_token']=='only-test'
+            browser_policy['writes'].append(args['p_required'])
+            result=browser_policy['required']=args['p_required']
+        elif method=='ops_ping':
             result=True
         elif method == 'student_online_count':
             result=128
@@ -175,6 +186,40 @@ def run(browser):
             if '--shots' in sys.argv and width in (390,1366):
                 p.screenshot(path=f'tmp/ui063/{label}-{width}.png')
             assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),(label,width)
+    if '--browser' in sys.argv:
+        assert browser_policy['reads']==0
+        p.locator('select[aria-label="เมนูผู้ดูแลระบบ"]').select_option('settings')
+        p.get_by_role('button',name='ความปลอดภัย',exact=True).click()
+        switch=p.get_by_role('switch',name='บังคับใช้ Chrome หรือ Safari')
+        switch.wait_for()
+        assert switch.get_attribute('aria-checked')=='true'
+        check_width('browser')
+        switch.click()
+        p.locator('dialog[open]').get_by_role('button',name='ยกเลิก',exact=True).click()
+        assert not browser_policy['writes']
+        for value in (False, True):
+            switch.click()
+            p.locator('dialog[open]').get_by_role('button',name='บันทึก',exact=True).click()
+            p.locator(f'[role=switch][aria-checked="{str(value).lower()}"]').first.wait_for()
+            assert switch.get_attribute('aria-checked')==str(value).lower()
+        assert browser_policy['writes']==[False,True]
+        p.add_init_script("Object.defineProperty(navigator,'userAgent',{value:'Mozilla/5.0 Chrome/130.0 Line/15'})")
+        for path in ['/', '/meet/'+EVENT, '/register/'+EVENT, '/kiosk']:
+            p.goto(ORIGIN+path)
+            p.get_by_text('กรุณาเปิดด้วย Chrome หรือ Safari',exact=True).wait_for()
+            assert p.locator('input[readonly]').input_value()==ORIGIN+path
+        browser_policy['fail']=True
+        p.goto(ORIGIN)
+        retry=p.get_by_role('button',name='ลองอีกครั้ง')
+        retry.wait_for()
+        browser_policy.update(fail=False,required=False)
+        retry.click()
+        p.locator('select[aria-label="เมนูผู้ดูแลระบบ"]').wait_for(state='attached')
+        p.goto(ORIGIN+'/meet/'+EVENT)
+        p.locator('.ep-days button').first.wait_for()
+        assert not errors,errors
+        print('PASS admin browser switch, cancel, Chrome fast path, embedded browser gate, retry and multi-day signup')
+        return
     if '--years' in sys.argv:
         p.locator('.aru-tabs').get_by_text('Passcode',exact=True).click()
         picker=p.locator('.aru-years')

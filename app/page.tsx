@@ -18,7 +18,7 @@ import { capacityRpc } from '@/lib/capacity-rpc';
 import { PasscodeRound } from './passcode-round';
 import { LatestPasscode } from './latest-passcode';
 import { RegistrationAdmin, LoginHelp } from './register/registration-admin';
-import BrowserGate from './browser-gate';
+import BrowserGate, { BrowserPolicySettings } from './browser-gate';
 import { SingleStudent } from './register/single-student';
 import { RosterUpload } from './register/roster-upload';
 import { addPasscodeBatches, matchPasscodeBatches } from '@/lib/passcode-batches';
@@ -2169,6 +2169,7 @@ function AdminView({ isImportingRef, importError, deleteBatch, sessionToken, sto
     {area==='users'&&<div className="aru-segments"><button aria-pressed={!catalog} onClick={()=>setCatalog(false)}>บัญชีผู้ใช้</button><button aria-pressed={catalog} onClick={()=>setCatalog(true)}>คณะและสาขา</button></div>}
     {area==='settings'&&<>
       <div className="aru-segments">{['ค่าเริ่มต้น','ความปลอดภัย','ถังขยะ'].map(name=><button key={name} aria-pressed={settingsTab===name} onClick={()=>setSettingsTab(name)}>{name}</button>)}</div>
+      {settingsTab==='ความปลอดภัย'&&<BrowserPolicySettings token={sessionToken}/>}
       {settingsTab==='ค่าเริ่มต้น'&&<DefaultYears token={sessionToken}/>}
       {settingsTab==='ถังขยะ'&&<Meets role="ADMIN" token={sessionToken} shortcut="trash" stop={()=>{}}/>}
     </>}

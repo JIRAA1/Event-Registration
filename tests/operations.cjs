@@ -56,6 +56,17 @@ async function test(){
    else sessions[role]=(await call('login_student',role,'01012549')).session_token;
  }
  const {ADMIN,STAFF}=sessions;
+ assert.equal(await call('browser_required'),true);
+ for(const token of [null,'invalid',STAFF]){
+   await assert.rejects(call('admin_set_browser_required',token,false),/แอดมิน/);
+ }
+ await assert.rejects(call('admin_set_browser_required',ADMIN,null),/กรุณาระบุ/);
+ for(const value of [false,false,true]){
+   assert.equal(await call('admin_set_browser_required',ADMIN,value),value);
+   assert.equal(await call('browser_required'),value);
+ }
+ assert.equal((await first("select count(*)::int as n from event_pass_private.security_audit where action='UPDATE_BROWSER_POLICY'")).n,2);
+ console.log('PASS browser policy default, permissions, persistence and audit');
  const device='a'.repeat(64);
  for(const role of ['STUDENT','STUDENT2']){
    for(const key of ['b','c','d','a']){
@@ -64,6 +75,7 @@ async function test(){
     sessions[role]=r.session_token;
    }
    const token=sessions[role];
+   await assert.rejects(call('admin_set_browser_required',token,false),/แอดมิน/);
    await assert.rejects(call('event_feedback',token,event,5,'early'));
    await assert.rejects(call('ops_monitor',token,event));
    await assert.rejects(call('ops_history',token,event));
