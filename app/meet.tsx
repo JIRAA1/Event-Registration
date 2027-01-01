@@ -24,7 +24,7 @@ import type { Html5Qrcode } from 'html5-qrcode';
 import { MeetShare } from './meet-share';
 import { MeetTrash, type RemovedMeet } from './meet-trash';
 import { MeetQuotas } from './meet-quotas';
-import { DayPicker } from './day-picker';
+import { DayPicker, type JoinFixture } from './day-picker';
 import { ScanHours } from './scan-hours';
 import { RevokeClub } from './revoke-club';
 import { ScanDays, ScannerPicker, availableDay, type ScannerAccount } from './scanner-picker';
@@ -85,6 +85,8 @@ type Day = {
   ends: string;
   counts: number[];
   has_limits?: boolean;
+  require_fixture?: boolean;
+  join_fixtures?: JoinFixture[] | null;
   limits?: { kind: 'faculty' | 'major' | 'unknown'; name: string; used: number; cap: number }[] | null;
   scan_start?: string;
   scan_end?: string;
@@ -2496,6 +2498,22 @@ function Admin({ event: e, token, run, now, accounts, faculties, assign, assignD
         <button type="button" className="light mt-3" onClick={() => openPanel('โควตา')}>
           <Landmark size={16}/> กำหนดโควตาคณะและสาขา
         </button>
+        {e.competition&&<section className="ep-game-policy">
+          <div><b>เลือกคู่เข้าชมตอนสมัคร · {date(d.day)}</b>
+            <small>{d.require_fixture?'ต้องจอง 1 คู่จึงจะสมัครวันนี้ได้':'สมัครวันนี้ได้โดยไม่ต้องจองคู่แข่ง'}</small>
+          </div>
+          <button type="button" className={d.require_fixture?'':'light'} role="switch" aria-label="บังคับเลือกคู่แข่งขัน"
+            aria-checked={!!d.require_fixture} disabled={d.closed}
+            onClick={async()=>{
+              const required=!d.require_fixture;
+              if(await confirmAction(required
+                ?'ผู้สมัครใหม่ต้องเลือก 1 คู่ หากไม่มีคู่ที่จองได้จะสมัครวันนี้ไม่ได้ ผู้สมัครเดิมยังคงสิทธิ์'
+                :'ผู้สมัครใหม่จะเลือกคู่หรือข้ามก็ได้ ที่นั่งที่จองแล้วจะยังอยู่',
+                {title:date(d.day)+' · '+(required?'บังคับเลือกคู่แข่งขัน?':'ปิดการบังคับเลือกคู่?'),accept:'บันทึกเงื่อนไข'}))
+                await act('require_fixture',{day:d.id,required});
+            }}>{d.require_fixture?'บังคับเลือก':'ไม่บังคับ'}</button>
+          <small>เปิดจองคู่ในแท็บตารางแข่งให้ตรงกับเวลารับสมัคร คู่ที่กำหนดให้สแกนเข้าก่อนจะไม่แสดงตอนสมัคร</small>
+        </section>}
         <MeetShare key={e.id} event={e} run={act} />
       </div>
       {panel === 'โควตา' && (

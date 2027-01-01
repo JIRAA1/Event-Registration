@@ -12,7 +12,9 @@ const audiences = {
   all: {label:'นักศึกษาทุกคน', help:'จองได้แม้ไม่ได้สมัครรายวัน ที่นั่งเข้าชมแยกจากโควตากิจกรรม'},
 } as const;
 type Audience = keyof typeof audiences;
-type State = {enabled:boolean; audience:Audience; eligible:boolean; opens:string; closes:string; capacity:number|null; total:number; mine:boolean; enrolled:boolean; in_window:boolean};
+type Faculty = {id:string; name:string; used:number; cap:number|null};
+export type FixtureQuota = {unknown?:boolean; full:boolean; used:number; cap:number};
+type State = {enabled:boolean; faculties?:Faculty[]; quota?:FixtureQuota; linked?:boolean; audience:Audience; eligible:boolean; opens:string; closes:string; capacity:number|null; total:number; mine:boolean; enrolled:boolean; in_window:boolean};
 const localTime=(value:string)=>new Date(Date.parse(value)+7*3600000).toISOString().slice(0,16);
 const display=(value:string)=>new Date(value).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'short',timeStyle:'short'});
 
@@ -52,13 +54,21 @@ export default function MatchSeats({token,eventId,match,role}:{token:string;even
   if(!admin&&!state.enabled&&!state.mine)return null;
   const audience=audiences[state.audience]??audiences.confirmed;
   const eligible=state.eligible??state.enrolled;
+  const blocked=state.quota?.unknown?'กรุณาติดต่อสตาฟเพื่อตรวจสอบคณะ':state.quota?.full?'โควตาคณะสำหรับคู่นี้เต็มแล้ว':'';
   const full=state.capacity!==null&&state.total>=state.capacity;
   return <section className="aru-seats">
     <h3>จองเข้าชม · {state.total} {state.capacity!==null?'/ '+state.capacity:'คน'}</h3>
     {admin?<form onSubmit={e=>{
       e.preventDefault();
       const f=new FormData(e.currentTarget);
-      void apply('configure',{enabled:f.has('enabled'),audience:choice,capacity:f.get('capacity')||null,
+      const faculty_caps: Record<string,number|null>={};
+      for(const row of state.faculties??[]){
+        const value=f.get('cap-'+row.id);
+        if(value===null)continue;
+        const cap=value===''?null:Number(value);
+        if(cap!==row.cap)faculty_caps[row.id]=cap;
+      }
+      void apply('configure',{faculty_caps,enabled:f.has('enabled'),audience:choice,capacity:f.get('capacity')||null,
         opens:f.get('opens')+'+07:00',closes:f.get('closes')+'+07:00'});
     }}>
       <label><input type="checkbox" name="enabled" defaultChecked={state.enabled}/> เปิดจองที่นั่งคู่นี้</label>
@@ -70,16 +80,28 @@ export default function MatchSeats({token,eventId,match,role}:{token:string;even
       <small>{audiences[choice].help} · การจองไม่ให้ชั่วโมงหรือ Passcode</small>
       {state.total>0&&<small>เปลี่ยนเงื่อนไขหรือปิดรับจองแล้ว ที่นั่งเดิมยังคงอยู่</small>}
       <label>จำนวนที่นั่ง (เว้นว่างหากไม่จำกัด)<input name="capacity" type="number" min={Math.max(1,state.total)} max="1000000" defaultValue={state.capacity??''}/></label>
+      {!!state.faculties?.length&&<details className="fixture-caps">
+        <summary>โควตาคณะรายคู่ · {state.faculties.filter(row=>row.cap!==null).length} คณะที่จำกัด</summary>
+        <small>เว้นว่างเพื่อไม่จำกัดคณะ ใส่ 0 เพื่อปิดรับเพิ่ม ทุกคณะยังใช้จำนวนที่นั่งรวมของคู่นี้</small>
+        {state.faculties.map(row=><label key={row.id}>
+          <span>{row.name}<small>จองแล้ว {row.used} คน</small></span>
+          <input type="number" name={'cap-'+row.id} aria-label={'โควตา '+row.name} min="0" max="1000000"
+            onInvalid={ev=>{ev.currentTarget.closest('details')?.setAttribute('open','')}}
+            placeholder="ไม่จำกัด" defaultValue={row.cap??''}/>
+        </label>)}
+      </details>}
       <label>เปิดจอง (เวลาไทย)<input name="opens" required type="datetime-local" defaultValue={localTime(state.opens)}/></label>
       <label>ปิดจอง (ไม่เกินเวลาเริ่มแข่ง)<input name="closes" required type="datetime-local" defaultValue={localTime(state.closes)}/></label>
       <button type="submit" disabled={busy}>บันทึกการจอง</button>
     </form>:<>
       <small>{display(state.opens)} – {display(state.closes)} น.</small>
       {role==='STUDENT'&&<>
-        <p>{state.mine?'คุณจองคู่นี้แล้ว':!state.in_window?'อยู่นอกเวลาจอง':full?'ที่นั่งเต็มแล้ว':!eligible?'ยังไม่เข้าเงื่อนไขการจอง':'เปิดให้จองแล้ว'}</p>
+        <p>{state.mine?'คุณจองคู่นี้แล้ว':!state.in_window?'อยู่นอกเวลาจอง':full?'ที่นั่งเต็มแล้ว':blocked?blocked:!eligible?'ยังไม่เข้าเงื่อนไขการจอง':'เปิดให้จองแล้ว'}</p>
+        {state.linked&&<small>ที่นั่งนี้ผูกกับวันสมัคร หากต้องการยกเลิก ให้ยกเลิกวันนั้นในหน้าลงทะเบียน</small>}
+        {state.quota&&!state.quota.unknown&&<small>โควตาคณะของคุณ · จองแล้ว {state.quota.used} / {state.quota.cap} คน</small>}
         {!state.mine&&<small><b>{audience.label}</b> · {audience.help}</small>}
         <small>การจองเข้าชมไม่ให้ชั่วโมงหรือ Passcode ต้องได้สิทธิ์รายวันและสแกนตามเงื่อนไขกิจกรรม</small>
-        {state.in_window&&(state.mine||state.enabled&&eligible&&!full)&&
+        {state.in_window&&!state.linked&&(state.mine||state.enabled&&eligible&&!full&&!blocked)&&
           <button className="cs-main" disabled={busy} type="button" onClick={()=>void apply(state.mine?'cancel':'reserve')}>
             {state.mine?'ยกเลิกที่นั่ง':'จองเข้าชมคู่นี้'}
           </button>}

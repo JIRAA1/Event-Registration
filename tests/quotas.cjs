@@ -104,6 +104,31 @@ module.exports = async (opts) => {
     assert.equal((await mine(21)).mine.state, 'BOOKED');
     await save('', 5, 4);
     assert.equal((await mine(winner)).mine.state, 'BOOKED');
+    // A separate match with 30 seats, but only 3 for Quota A.
+    const [{ id: gameEvent }] = await query(
+      "insert into meet.events(title,sports,competition,max_days,daily_feedback,published) values ('matchquota',false,true,1,false,true) returning id",
+    );
+    const [date] = await query(
+      `insert into meet.days(eid,day,venue,sports,opens,closes,edits,starts,ends,cap,overflow,minutes,years,hours,waitlist,split,radius,threshold)
+       select $1,day,venue,sports,opens,closes,edits,starts,ends,'{100,0}',overflow,minutes,years,hours,waitlist,split,radius,threshold
+       from meet.days where id=$2 returning id,day::text`, [gameEvent,b.id],
+    );
+    await query('insert into meet.competitions(eid,published) values($1,true)', [gameEvent]);
+    await query('insert into meet.fixtures(eid,id,data) values($1,1,$2)', [gameEvent,
+      {day:date.day,start:'14:00',end:'15:00',status:'planned',sport:'Test',a:'Quota A',b:'Quota B'}]);
+    await query(`select match_seats('q-0',$1,1,'configure',jsonb_build_object(
+      'enabled',true,'capacity',30,'opens',now()-interval '1 hour','closes',now()+interval '1 hour',
+      'faculty_caps',jsonb_build_object($2::text,3)))`, [gameEvent,fac]);
+    await api(0,'require_fixture',{event:gameEvent,day:date.id,required:true});
+    const register = (who) => api(who,'book',{event:gameEvent,rows:[{date:date.day,cat:1,fixture:1}]});
+    const seatRace = await Promise.allSettled(Array.from({length:12},(_,i)=>register(i+3)));
+    assert.equal(seatRace.filter(x=>x.status==='fulfilled').length,3);
+    for(const x of seatRace) if(x.status==='rejected') assert.match(x.reason.message,/โควตาคณะสำหรับคู่นี้เต็ม/);
+    await register(20);
+    const [counts] = await query(`select (select count(*)::int from meet.entries where did=$1) entries,
+      (select count(*)::int from meet.seats where did=$1) seats`, [date.id]);
+    assert.deepEqual(counts,{entries:4,seats:4});
+    console.log('PASS 12 concurrent registrations for 3 faculty seats, other faculty accepted, no partial rows');
     await query("insert into meet.trash(eid,actor) select $1,id from users where student_id='q-0'", [event]);
     await assert.rejects(api(0, 'quota_view'), /ถังขยะ/);
     console.log(

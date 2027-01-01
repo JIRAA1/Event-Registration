@@ -134,3 +134,8 @@ html:not(.field-dark) .app-shell:has(.app-header) {
  .aru-console .meet .aru-tabs:has(>button:nth-child(5)) button {flex:1 1 30%;border-radius:9px;border:0}
  .aru-console .meet .aru-tabs:has(>button:nth-child(5)) button[aria-pressed=true]{background:var(--aru-wash)}
 }
+
+.aru-seats .fixture-caps {min-width:0;padding:10px 12px;border:1px solid var(--field-line);border-radius:12px;background:var(--field-surface)}
+.fixture-caps summary {cursor:pointer;font-weight:650;padding:5px 0}
+.aru-seats form .fixture-caps label {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 6rem;gap:8px;border-top:1px solid var(--field-line);margin-top:10px;padding-top:10px;font-size:.85rem}
+.fixture-caps small {display:block;line-height:1.6;opacity:.85}

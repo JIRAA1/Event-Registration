@@ -38,6 +38,7 @@ def run(browser):
     seat = dict(enabled=True, capacity=600, total=18, mine=False, enrolled=False, in_window=True,
                 opens='2098-12-01T00:00:00Z', closes='2098-12-31T00:00:00Z', audience='all')
 
+    seat['faculties']=[dict(id='faculty1', name='คณะวิทยาศาสตร์และเทคโนโลยี',cap=None,used=5)]
     def intercept(route):
         q = route.request
         if q.url.startswith(ORIGIN+'/') and q.method == 'GET' and '/rest/' not in q.url and '/api/' not in q.url:
@@ -275,11 +276,14 @@ def run(browser):
     p.locator('.aru-seats form').wait_for()
     audience = p.locator('.aru-seats select')
     assert audience.input_value()=='confirmed'
+    p.locator('.fixture-caps summary').click()
+    p.locator('.fixture-caps input').fill('25')
     for policy in ['waitlist','attended','all','confirmed']:
         audience.select_option(policy)
         button('บันทึกการจอง').click()
         p.get_by_text('บันทึกที่นั่งแล้ว',exact=True).wait_for()
         assert seat['audience']==policy
+        assert seat['faculty_caps']=={'faculty1':25}
     for width in [320,390,768,1366]:
         p.set_viewport_size(dict(width=width, height=800))
         clean()

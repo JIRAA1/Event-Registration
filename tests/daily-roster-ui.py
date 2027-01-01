@@ -44,13 +44,14 @@ def run(browser):
     account = dict(id='demo', role='ADMIN', student_id='demo', full_name='Demo')
     days = [day(n) for n in range(1, 17)]
     event = dict(id=EVENT, days=days, published=True, accepting=True,
-                 title='กีฬาภายใน/มหาวิทยาลัย', max_days=16, daily_feedback=False)
+                 title='กีฬาภายใน/มหาวิทยาลัย', competition=True, max_days=16, daily_feedback=False)
     states = ['BOOKED', 'IN', 'DONE', 'WAIT', 'PENDING', 'CANCEL']
     failure = False
     quota = dict(catalog=[dict(id='f', name='คณะทดสอบ', majors=[
         dict(name='ภาษาไทย', aliases=['การศึกษา (วิชาเอกภาษาไทย)', 'ภาษาไทย (4 ปี)'])
     ])], rules=[])
     changes = []
+    bookings = []
     previews=[]
     policy=dict(passcode_years=[2,3,4,5,6,7,8], revision=3,registered_count=3,capacity=800,
                 allow_overflow=False, onsite_overflow=False, reopen_when_available=True)
@@ -62,7 +63,7 @@ def run(browser):
 
     def intercept(route):
         q = route.request
-        if q.method == 'GET' and (q.url == ORIGIN+'/' or q.url.startswith(ORIGIN+'/_next/static/')):
+        if q.method == 'GET' and (q.url == ORIGIN+'/' or q.url == ORIGIN+'/meet/'+EVENT or q.url.startswith(ORIGIN+'/_next/static/')):
             return route.continue_()
         if '/rest/v1/rpc/' not in q.url:
             return route.abort()
@@ -98,9 +99,18 @@ def run(browser):
             result=dict(closed_at=None,available_count=0,candidates=[])
         elif method=='admin_system_presence':
             result=dict(students=3,staff=1,admins=1)
+        elif method=='meet_registration_info':
+            result=dict(event,role='STUDENT',time=NOW)
         elif method=='meet_api':
             action = q.post_data_json['p_action']
-            if action=='year_policy':
+            if action=='require_fixture':
+                v = q.post_data_json['p']
+                days[int(v['day'])-1]['require_fixture']=v['required']
+                result=dict(ok=True)
+            elif action=='book':
+                bookings.append(q.post_data_json['p']['rows'])
+                result=dict(ok=True)
+            elif action=='year_policy':
                 args=q.post_data_json['p']
                 previews.append(args)
                 result=dict(changed=3,preserved=1,issued=1,days=16,revision='sample')
@@ -288,6 +298,11 @@ def run(browser):
     if '--quotas' in sys.argv:
         p.set_viewport_size({'width': 375, 'height': 812})
         panel('รับสมัคร')
+        toggle = p.get_by_role('switch',name='บังคับเลือกคู่แข่งขัน')
+        toggle.click()
+        p.get_by_role('button',name='บันทึกเงื่อนไข').click()
+        p.locator('.ep-game-policy [aria-checked=true]').wait_for()
+        assert days[2]['require_fixture'] and not days[1].get('require_fixture')
         p.get_by_role('button', name='กำหนดโควตาคณะและสาขา').click()
         panel = p.locator('.ep-quotas')
         panel.locator('select').nth(0).select_option('f')
@@ -313,6 +328,10 @@ def run(browser):
         for d in days:
             d.update(closed=False, opens='2098-12-01', closes='2099-01-01T12:30:00+07:00', waitlist=True,
                      edits='2099-01-01T12:00:00+07:00', overflow=[True, False])
+        game=dict(id=7,sport='ฟุตบอล',start='12:00',end='13:00',a='คณะทดสอบ',b='ผู้ชนะ M02',
+                  active=True,capacity=29,total=19,held=False,audience='confirmed')
+        days[2]['join_fixtures']=[dict(game,id=6,quota=dict(cap=2,used=2,full=True)),game]
+        days[3]['join_fixtures']=[dict(game,id=8)]
         for n,kind in enumerate(['major','faculty']):
             days[n]['limits'] = [dict(kind=kind, cap=3, used=3, name='ภาษาไทย' if not n else 'คณะทดสอบ')]
         p.evaluate("u=>sessionStorage.setItem('aru-user-v1',JSON.stringify(u))", account)
@@ -332,6 +351,27 @@ def run(browser):
         p.get_by_role('button', name='เลือกวันที่ว่างทั้งหมด').click()
         assert days_ui.nth(2).get_attribute('aria-pressed') == 'true'
         assert all(days_ui.nth(i).get_attribute('aria-pressed') == 'false' for i in [0,1])
+        submit = p.locator('.ep-save').get_by_role('button',name='ยืนยันการลงทะเบียน')
+        submit.click()
+        assert not bookings
+        fixture = p.locator('.ep-game-picker select').first
+        assert fixture.locator('option[value="6"]').get_attribute('disabled') is not None, fixture.evaluate('e=>e.outerHTML')
+        fixture.select_option('7')
+        for width in (320,390,1366):
+            p.set_viewport_size(dict(width=width,height=844))
+            p.wait_for_timeout(150)
+            assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        submit.click()
+        p.locator('.ep-game-picker').wait_for(state='detached')
+        assert bookings[0][0]['fixture']==7 and 'fixture' not in bookings[0][1]
+        p.goto(ORIGIN+'/meet/'+EVENT)
+        p.locator('.ep-days button').nth(2).click()
+        p.locator('.ep-game-picker select').first.select_option('7')
+        p.locator('.ep-save').get_by_role('button',name='ยืนยันการลงทะเบียน').click()
+        p.locator('.ep-game-picker').wait_for(state='detached')
+        assert len(bookings)==2 and bookings[-1][0]['fixture']==7
+        print('PASS direct registration link')
+        print('PASS required and optional registration fixtures, blocked faculty and mobile widths')
         print('PASS admin and student quotas, all dates, unlimited, blocked groups, select all, responsive')
     assert not errors, errors
     p.close()

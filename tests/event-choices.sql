@@ -107,6 +107,65 @@ begin
  begin perform match_seats('SECOND',ev,1,'reserve');exception when others then denied:=sqlerrm='ต้องมีสิทธิ์เข้าร่วมวันนี้ก่อน';end;
  assert denied and not exists(select from meet.seats);
 
+ -- Day registration and a match must succeed together. Existing attendees stay untouched.
+ declare f1 uuid; f2 uuid; dayrow jsonb; request jsonb; setting jsonb; saved_stamp timestamptz;
+ begin
+  insert into academic_faculties(name) values('TEST-A') returning id into f1;
+  insert into academic_faculties(name) values('TEST-B') returning id into f2;
+  update users set faculty='TEST-A' where id in (learner,extra);
+  setting:=jsonb_build_object('event',ev,'day',d,'required',true);
+  denied:=false;
+  begin perform meet_api('STAFF','require_fixture',setting);exception when others then denied:=true;end;
+  assert denied;
+  perform meet_api('ADMIN','require_fixture',setting);
+  assert (meet_registration_info(ev,null)#>>'{days,0,require_fixture}')::boolean;
+  assert (select require_fixture from meet.days where id=d);
+  assert not (select require_fixture from meet.days where id=d2);
+  assert (select state='BOOKED' from meet.entries where did=d and uid=learner);
+  dayrow:=jsonb_build_object('date',current_date+2,'cat',1);
+  request:=jsonb_build_object('event',ev,'rows',jsonb_build_array(dayrow));
+  denied:=false;
+  begin perform meet_api('SECOND','book',request);exception when others then denied:=sqlerrm like 'กรุณาเลือกคู่แข่งขัน%';end;
+  assert denied and not exists(select from meet.entries where uid=extra);
+  denied:=false;
+  begin perform meet_api('SECOND','book',jsonb_build_object('event',ev,'rows',jsonb_build_array(
+   jsonb_build_object('date',current_date+3,'cat',1,'fixture',1))));
+  exception when others then denied:=sqlerrm like 'คู่แข่งขันไม่ตรงวัน%';end;
+  assert denied and not exists(select from meet.entries where uid=extra);
+  a:=match_seats('ADMIN',ev,1,'configure',cfg||jsonb_build_object('capacity',5,'faculty_caps',jsonb_build_object(f1,1,f2,0)));
+  assert jsonb_array_length(a->'faculties')>=2;
+  perform match_seats('STUDENT',ev,1,'reserve');
+  assert match_seats('SECOND',ev,1)->'faculties'='null'::jsonb;
+  assert (meet_api('SECOND','list','{}')#>>'{events,0,days,0,join_fixtures,0,quota,full}')::boolean;
+  request:=jsonb_build_object('event',ev,'rows',jsonb_build_array(dayrow||'{"fixture":1}'));
+  denied:=false;
+  begin perform meet_api('SECOND','book',request);exception when others then denied:=sqlerrm like 'โควตาคณะสำหรับคู่นี้%';end;
+  assert denied and not exists(select from meet.entries where uid=extra) and not exists(select from meet.seats where uid=extra);
+  update users set faculty='TEST-B' where id=extra;
+  assert (match_seats('SECOND',ev,1)#>>'{quota,full}')::boolean;
+  update users set faculty='Unknown' where id=extra;
+  assert (match_seats('SECOND',ev,1)#>>'{quota,unknown}')::boolean;
+  update users set faculty='TEST-B' where id=extra;
+  perform match_seats('ADMIN',ev,1,'configure',cfg||jsonb_build_object('capacity',5,'faculty_caps',jsonb_build_object(f2,null)));
+  perform meet_api('SECOND','book',request);
+  assert (select count(*)=2 from meet.seats where fixture=1 and eid=ev);
+  assert (match_seats('SECOND',ev,1)->>'linked')::boolean;
+  denied:=false;
+  begin perform match_seats('SECOND',ev,1,'cancel');exception when others then denied:=sqlerrm like 'คู่นี้ผูก%';end;
+  assert denied;
+  select stamp into saved_stamp from meet.entries where did=d and uid=extra;
+  perform meet_api('SECOND','book',jsonb_build_object('event',ev,'rows',jsonb_build_array(
+   dayrow||jsonb_build_object('cat',0,'stamp',saved_stamp))));
+  assert not exists(select from meet.seats where uid=extra);
+  perform meet_api('ADMIN','require_fixture',setting||'{"required":false}');
+  delete from meet.entries where uid=extra;
+  perform meet_api('SECOND','book',jsonb_build_object('event',ev,'rows',jsonb_build_array(dayrow)));
+  assert exists(select from meet.entries where uid=extra and state='BOOKED');
+  assert not exists(select from meet.seats where uid=extra);
+  delete from meet.entries where uid=extra;
+  perform match_seats('STUDENT',ev,1,'cancel');
+  perform match_seats('ADMIN',ev,1,'configure',cfg||jsonb_build_object('faculty_caps',jsonb_build_object(f1,null)));
+ end;
  -- Opening a fixture never registers a visitor, grants hours or issues a code.
  assert match_seats('STUDENT',ev,1)->>'audience'='confirmed';
  denied:=false;

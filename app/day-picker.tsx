@@ -37,7 +37,12 @@ export type Schedule = Pick<
   | 'overflow'
 > &
   Partial<Day>;
-type Choice = { cat: 0 | 1; date: string; stamp?: string };
+export type JoinFixture = {
+  id: number; sport: string; start: string; end: string; a: string; b: string;
+  capacity: number | null; total: number; audience: string; active: boolean; held: boolean;
+  quota?: import('./match-seats').FixtureQuota | null;
+};
+type Choice = { cat: 0 | 1; date: string; stamp?: string; fixture?: number };
 type Props = {
   event: Pick<Meet, 'max_days' | 'accepting'> & { days: Schedule[] };
   now: number;
@@ -78,6 +83,24 @@ const full = (d: Schedule) =>
   !!quotaBlock(d) || (!d.overflow[0] && d.counts[0] >= d.cap[0] && d.mine?.state !== 'BOOKED');
 const unavailable = (d: Schedule) => !!quotaBlock(d) || (full(d) && !d.waitlist);
 
+function fixtureBlock(day: Schedule, game: JoinFixture) {
+  if (!game.active) return 'นอกเวลาจอง';
+  if (game.held) return '';
+  if (full(day) && game.audience === 'confirmed') return 'ไม่รับคิวสำรอง';
+  if (game.quota?.unknown) return 'ตรวจสอบคณะกับสตาฟ';
+  if (game.quota?.full) return 'โควตาคณะเต็ม';
+  if (game.capacity !== null && game.total >= game.capacity) return 'ที่นั่งเต็ม';
+  return '';
+}
+function fixtureText(day: Schedule, game: JoinFixture) {
+  const remaining = Math.min(
+    game.capacity === null ? Infinity : game.capacity - game.total,
+    game.quota ? game.quota.cap - game.quota.used : Infinity,
+  );
+  const status=fixtureBlock(day,game)||(game.held?'จองแล้ว':Number.isFinite(remaining)?'เหลือ '+remaining+' ที่':'ว่าง');
+  return [game.start+'–'+game.end,game.sport,'M'+game.id,game.a+' พบ '+game.b,status].filter(Boolean).join(' · ');
+}
+
 export function DayPicker({ event: e, now, signed, preview, login, save, extra }: Props) {
   const days = e.days;
   const [focus, select] = useState(
@@ -96,6 +119,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
   const [filter, setFilter] = useState('all');
   const [showTools, toggleTools] = useState(false);
   const detail = useRef<HTMLElement>(null);
+  const fixtures = useRef<HTMLDivElement>(null);
   const [note, tell] = useState('');
   const [saving, wait] = useState(false);
   const pending = useRef(false);
@@ -121,6 +145,13 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
   const invalid = days.find((x) => {
     const v = edits[x.day];
     return v && (conflict(x) || locked(x) || (v.cat > 0 && unavailable(x)));
+  });
+  const matchDays = days.filter(x=>edits[x.day]?.cat && !conflict(x) && (x.require_fixture || x.join_fixtures?.length || edits[x.day].fixture));
+  const incomplete = matchDays.find(x=>{
+    const id=edits[x.day].fixture;
+    if(!id) return x.require_fixture;
+    const game=x.join_fixtures?.find(g=>g.id===id);
+    return !game||!!fixtureBlock(x,game);
   });
   const active = choice(d);
   function update(x: Schedule, next = { ...edits }) {
@@ -160,7 +191,8 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
     if (!signed) return;
     const date = fmt(x.day, { dateStyle: 'long' });
     if (
-      !(await confirmAction('ยืนยันยกเลิกการสมัครเฉพาะวันที่ ' + date + ' หรือไม่?', {
+      !(await confirmAction('ยืนยันยกเลิกการสมัครเฉพาะวันที่ ' + date + ' หรือไม่?' +
+        (x.require_fixture || x.join_fixtures?.length ? ' ที่นั่งที่ผูกกับการสมัครวันนี้จะถูกคืนด้วย' : ''), {
         title: 'ยกเลิกวันเข้าร่วม',
         accept: 'ยกเลิกวันนี้',
         danger: true,
@@ -209,6 +241,14 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
     }
     if (!signed) {
       login?.();
+      return;
+    }
+    if (incomplete) {
+      select(incomplete.day);
+      tell('กรุณาตรวจสอบคู่เข้าชมวันที่ '+fmt(incomplete.day,{dateStyle:'medium'}));
+      const field=fixtures.current?.querySelector<HTMLSelectElement>('select[data-day="'+incomplete.day+'"]');
+      field?.focus();
+      field?.scrollIntoView({block:'center'});
       return;
     }
     if (await persist(rows)) {
@@ -406,6 +446,7 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
               </span>
             </button>
           </div>
+          {d.require_fixture && <small>วันนี้ต้องเลือกดู 1 คู่ {!signed && '· เข้าสู่ระบบเพื่อเลือกคู่'}</small>}
           {!signed && d.has_limits && <small>เข้าสู่ระบบเพื่อตรวจสอบโควตาคณะและสาขา</small>}
           {d.limits?.filter((r) => r.kind !== 'unknown').map((r) => (
             <div key={r.kind} className="ep-quota-balance" data-full={r.used >= r.cap}>
@@ -429,6 +470,30 @@ export function DayPicker({ event: e, now, signed, preview, login, save, extra }
           ))}
         </div>
       )}
+      {signed && matchDays.length>0 && <div className="ep-game-picker" ref={fixtures}>
+        <b>เลือกคู่เข้าชม</b>
+        {matchDays.map(x=>{
+          const games=x.join_fixtures??[];
+          const game=games.find(g=>g.id===edits[x.day].fixture);
+          const available=games.some(g=>!fixtureBlock(x,g));
+          return <label key={x.day}>
+            <span>{fmt(x.day,{dateStyle:'medium'})} · {x.require_fixture?'ต้องเลือก 1 คู่':'ไม่บังคับ'}</span>
+            <select data-day={x.day} aria-label={'คู่เข้าชม '+x.day} aria-required={!!x.require_fixture}
+              value={edits[x.day].fixture??''} onChange={ev=>{
+                const fixture=Number(ev.target.value)||undefined;
+                change(prev=>({...prev,[x.day]:{...prev[x.day],fixture}}));
+                tell('');
+              }}>
+              <option value="">{x.require_fixture?'เลือกคู่แข่งขัน':'ไม่จองที่นั่งเข้าชม'}</option>
+              {!!edits[x.day].fixture&&!game&&<option value={edits[x.day].fixture} disabled>คู่เดิมปิดรับแล้ว กรุณาเลือกใหม่</option>}
+              {games.map(g=><option key={g.id} value={g.id} disabled={!!fixtureBlock(x,g)}>{fixtureText(x,g)}</option>)}
+            </select>
+            {game&&<small>{fixtureText(x,game)}</small>}
+            {!available&&x.require_fixture&&<small role="alert">ไม่มีคู่ที่จองได้ในขณะนี้ เลือกวันอื่นหรือติดต่อสตาฟ</small>}
+          </label>;
+        })}
+        <small>บันทึกที่นั่งพร้อมการสมัคร การจองไม่เพิ่มชั่วโมงหรือ Passcode</small>
+      </div>}
       {note && <p role="status">{note}</p>}
       {!preview && e.accepting && (
         <div className="save ep-save" data-changed={rows.length > 0}>

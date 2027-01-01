@@ -448,3 +448,14 @@
     gap: 3px;
   }
 }
+
+.meet .ep-game-policy, .meet .ep-game-picker {
+  margin:14px 0; padding:14px; border-radius:14px; border:1px solid var(--field-line);
+  background:var(--field-alt); color:var(--field-ink); display:grid; min-width:0; gap:10px;
+}
+.meet .ep-game-policy {grid-template-columns:minmax(0,1fr) auto; align-items:center}
+.ep-game-policy>small {grid-column:1/-1}
+.meet .ep-game-policy small,.meet .ep-game-picker small {display:block;line-height:1.55;margin-top:4px}
+.meet .ep-game-picker label {display:grid;min-width:0;gap:6px;overflow-wrap:anywhere}
+.meet .ep-game-picker select {width:100%;min-width:0;max-width:100%;min-height:44px;text-overflow:ellipsis;padding:8px;border-radius:10px;border:1px solid var(--field-line);background:var(--field-surface);color:inherit}
+.meet .ep-game-picker [role=alert] {color:var(--field-bad)}
