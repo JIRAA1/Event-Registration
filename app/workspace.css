@@ -16,7 +16,7 @@ html:not(.field-dark) .app-shell:has(.app-header) {
   color: var(--field-ink);
 }
 .app-shell .app-header, .app-shell .bento, .app-shell .student-event-card,
-.app-shell .meet.ep-meet-list, .aru-paper, .aru-rail {
+:where(.app-shell) .meet.ep-meet-list, .aru-paper, .aru-rail {
   background-color:var(--field-surface);
   border:1px solid var(--field-line);
   box-shadow:var(--aru-shade);
@@ -88,7 +88,7 @@ html:not(.field-dark) .app-shell:has(.app-header) {
 .app-shell .meet [hidden]{display:none!important}
 .app-shell .meet .ep-cover {border-radius:12px}
 .app-shell .student-home .student-event-card-attending{border:1px solid var(--aru-brand)}
-.app-shell .student-mobile-nav {padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -5px 20px #14172b0a}
+.app-shell .student-mobile-nav {box-shadow:0 -5px 20px #14172b0a}
 .app-shell .student-mobile-nav button{min-width:0;padding-inline:1px}
 .app-shell .student-mobile-nav button[aria-current] {font-weight:750}
 .app-shell :is(.qr-presentation,.ep-ticket-frame) canvas{max-width:100%;height:auto!important}
@@ -113,7 +113,8 @@ html:not(.field-dark) .app-shell:has(.app-header) {
   .aru-tabs button,.aru-subtabs button,.aru-segments button,
   .meet .aru-years .aru-segments button,.meet :is(.aru-tabs,.aru-subtabs) button,.aru-shortcuts button {padding:7px 6px;gap:4px;font-size:13px;flex:auto}
   .aru-paper,.meet fieldset.aru-paper {padding:13px}
-  .aru-console .meet .aru-tabs {display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr))}
+  .aru-console .meet .aru-tabs {gap:0}
+  .aru-console .meet .aru-tabs button {flex:1 1 auto;font-size:12px;padding:7px 4px}
   .app-shell .bento h2,.app-shell .meet h2{font-size:16px}
   .app-shell .staff-workspace .ep-staff-header h1{font-size:18px}
   .app-shell .aru-console .meet .action-primary,.aru-paper .action-primary{width:100%}
@@ -128,10 +129,8 @@ html:not(.field-dark) .app-shell:has(.app-header) {
 .app-shell .meet .aru-tabs button[aria-pressed=true]{color:var(--aru-brand);border-color:var(--aru-brand)}
 .app-shell .meet .aru-subtabs button[aria-pressed=true]{background:var(--aru-wash);color:var(--aru-brand)}
 .app-shell .meet .ep-day-choice + div:has(> .aru-paper), .app-shell .meet fieldset.aru-paper {margin-top:12px}
-@media(max-width:640px){
- .aru-console .meet .aru-tabs {display:flex;gap:0;justify-content:space-between}
- .aru-console .meet .aru-tabs button {flex:1 0 auto;font-size:12px;padding:7px 4px}
- .aru-console .meet .aru-tabs:has(>button:nth-child(5)){display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
- .aru-console .meet .aru-tabs:has(>button:nth-child(5)) button {border-radius:9px;border:0}
+@media(max-width:450px){
+ .aru-console .meet .aru-tabs:has(>button:nth-child(5)){gap:4px;padding-bottom:6px}
+ .aru-console .meet .aru-tabs:has(>button:nth-child(5)) button {flex:1 1 30%;border-radius:9px;border:0}
  .aru-console .meet .aru-tabs:has(>button:nth-child(5)) button[aria-pressed=true]{background:var(--aru-wash)}
 }

@@ -22,9 +22,6 @@
     width: 34px;
     height: 34px;
   }
-  .app-shell .app-brand img + span {
-    display: none;
-  }
   .app-shell .app-header .ep-network {
     padding: 4px;
     background: none;
@@ -144,7 +141,7 @@
     padding: 12px;
   }
   .ep-admin-stats {
-    background: white;
+    background: var(--field-surface);
     border: 1px solid var(--edge);
     border-radius: 18px;
     padding: 6px;
@@ -179,12 +176,12 @@
   }
   .ep-admin-stats .bento > b {
     margin-top: 4px;
-    color: #162238;
+    color: var(--field-ink);
     font-size: 1.4rem;
     line-height: 1.3;
   }
   .ep-admin-stats .bento:nth-child(4) > b {
-    color: #08755f;
+    color: var(--field-good);
   }
   .ep-admin-links {
     background: white;
@@ -571,15 +568,14 @@
     margin: 0;
   }
   .app-shell .staff-workspace .ep-scan-actions {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
     margin-bottom: 12px;
   }
-  .app-shell .staff-workspace .scanner-controls + .ep-scan-actions > button {
+  .app-shell .staff-workspace .ep-scan-actions > button {
     font-size: 0.85rem;
-    flex: 1 1 100px;
+    padding: 8px 6px;
+    gap: 6px;
     min-height: 48px;
-  }
-  .app-shell .staff-workspace .scanner-controls + .ep-scan-actions > button:first-child {
-    flex: 1.4 1 122px;
   }
 }
 @media (max-width: 360px) {

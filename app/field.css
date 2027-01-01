@@ -31,8 +31,8 @@
   border-color: currentColor;
 }
 .field-tools svg {
-  width: 17px;
-  height: 17px;
+  width: 18px;
+  height: 18px;
 }
 .field-sheet,
 .field-install,
@@ -767,7 +767,7 @@ button.field-btn:hover {
     grid-template-columns: repeat(2, 1fr);
   }
   .field-tools button {
-    width: 34px;
+    width: 36px;
     height: 36px;
   }
   .app-header .app-controls {
@@ -979,7 +979,7 @@ html.field-dark .app-shell {
     .text-rose-800,
     .text-red-700,
     .text-red-800,
-    [class*='text-[#7c0a02]'],
+    [class~='text-[#7c0a02]'],
     .ep-invalid + .ep-field-slot .ep-field-hint
   ) {
   color: #ffafbc !important;
@@ -1037,9 +1037,24 @@ html.field-dark
   background: var(--field-alt) !important;
   color: var(--field-ink) !important;
 }
-.field-dark :is([class*='bg-rose-50/'], .bg-rose-100) {
+.field-dark :is(.bg-rose-50\/80, .bg-rose-100, .meet button.meet-remove) {
   background: #482238 !important;
   color: #ffb7ce !important;
+}
+.field-dark :is(.app-header, .field-sheet) nav button:not([aria-current]):hover {
+  background: var(--field-surface);
+}
+.field-dark .bg-amber-500.text-slate-950 {
+  color: #17233c !important;
+}
+.field-dark .ep-admin-stats .text-sky-800 {
+  color: #91d5ff;
+}
+.field-dark .ep-admin-stats .bg-sky-100 {
+  background: #123653;
+}
+.field-dark .ep-admin-stats .bg-amber-100 {
+  background: #482f14;
 }
 .field-dark :is(.ep-timeline li, .ep-metrics span),
 .field-dark input::placeholder {
@@ -1116,6 +1131,15 @@ html.field-dark .login-panel input {
   color: var(--field-dim) !important;
 }
 @media (max-width: 640px) {
+  .field-dark .app-shell
+    :is(
+      .meet.ep-meet-list,
+      .student-home > .bento[aria-label='กิจกรรมที่ต้องทำต่อ'],
+      .admin-workspace > label:has(select),
+      .ep-network
+    ) {
+    background: transparent !important;
+  }
   .field-dark .ep-picker .ep-heading > span {
     color: var(--field-dim);
   }

@@ -473,16 +473,8 @@ textarea {
     display: none;
   }
   .app-shell .staff-workspace .scanner-controls {
+    display: grid;
     grid-template-columns: minmax(0, 1fr);
-  }
-  .app-shell .staff-workspace .scanner-controls + div {
-    display: flex;
-    flex-wrap: wrap;
-  }
-  .app-shell .staff-workspace .scanner-controls + div > button {
-    flex: 1 1 125px;
-    font-size: 0.82rem;
-    padding: 8px;
   }
   .ep-preview {
     background-position: center 60%;

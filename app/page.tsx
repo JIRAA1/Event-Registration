@@ -823,67 +823,60 @@ function EventPass() {
     {user?.role==='STUDENT' && <VisitNotice key={user.id}/>}
     <header className="glass app-header sticky top-3 z-50 mx-auto flex max-w-[1440px] items-center justify-between rounded-full border border-white/80 px-4 py-2.5 shadow-[0_12px_45px_rgba(52,61,78,.07)] sm:px-6">
       <button className="app-brand flex min-w-0 items-center gap-2 text-left transition hover:opacity-90" onClick={() => setView(user?.role === 'ADMIN' ? 'admin' : user?.role === 'STAFF' || user?.role === 'CLUB' ? 'scanner' : 'home')}>
-        <div className="relative">
-          <img src="/aru-icon.jpg" alt="ARU Student Organization" className="h-11 w-11 rounded-xl border-2 border-[#d4af37] object-cover shadow-sm" />
-          <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#7c0a02] text-[7px] font-black text-amber-300">A</span>
-        </div>
-        <div>
+        <img src="/aru-icon.jpg" alt="ARU Student Organization" className="h-11 w-11 shrink-0 rounded-xl border-2 border-[#d4af37] object-cover shadow-sm" />
+        <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <b className="text-[15px] tracking-tight text-slate-900 sm:text-[17px]">ARU Event Pass</b>
-            {user && <span className="hidden sm:inline-block"><RoleBadge role={user.role} size="sm" /></span>}
+            <b className="truncate text-[15px] tracking-tight text-slate-900 sm:text-[17px]">ARU Event Pass</b>
+            {user && <span className="app-brand-role hidden shrink-0 whitespace-nowrap"><RoleBadge role={user.role} size="sm" /></span>}
           </div>
-          <small className="hidden text-sm font-medium text-slate-500 sm:block">องค์การนักศึกษา มหาวิทยาลัยราชภัฏพระนครศรีอยุธยา</small>
+          <small className="hidden truncate text-sm font-medium text-slate-500">องค์การนักศึกษา มหาวิทยาลัยราชภัฏพระนครศรีอยุธยา</small>
         </div>
       </button>
 
       {/* Desktop Navigation Tabs with clear category themes */}
-      <nav className="hidden items-center gap-1.5 rounded-full bg-slate-100/90 p-1.5 xl:flex shadow-inner">
-        {user && (
-          <>
-            {user.role === 'STUDENT' && (
-              <>
-                <NavButton active={view === 'home'} icon={<LayoutDashboard size={15} />} theme="rose" onClick={() => setView('home')}>
-                  หน้าแรก
-                </NavButton>
-                <NavButton active={view==='activities'} icon={<Calendar size={15}/>} theme="rose" onClick={()=>setView('activities')}>กิจกรรม</NavButton>
-                <NavButton active={view === 'qr'} icon={<QrCode size={15}/>} theme="rose" onClick={()=>setView('qr')}>QR</NavButton>
-                <NavButton active={view === 'codes'} icon={<Ticket size={15}/>} theme="amber" onClick={()=>setView('codes')}>Passcode</NavButton>
-                <NavButton active={view === 'studentStats'} icon={<Gauge size={15} />} theme="emerald" onClick={() => setView('studentStats')}>
-                  บัญชี
-                </NavButton>
-              </>
-            )}
-            {user.role !== 'STUDENT' && (
-              <NavButton active={view === 'scanner'} icon={<ScanLine size={15} />} theme="amber" onClick={() => setView('scanner')}>
-                {user.role === 'CLUB' ? 'งานที่รับผิดชอบ' : 'เครื่องสแกน QR'}
+      {user && (
+        <nav aria-label="เมนูหลัก" className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-100/90 p-1.5 xl:flex shadow-inner">
+          {user.role === 'STUDENT' && (
+            <>
+              <NavButton active={view === 'home'} icon={<LayoutDashboard size={15} />} theme="rose" onClick={() => setView('home')}>
+                หน้าแรก
               </NavButton>
-            )}
-            {user.role === 'ADMIN' && (
-              <NavButton active={view === 'admin'} icon={<Settings2 size={15} />} theme="slate" onClick={() => setView('admin')}>
-                จัดการระบบ
+              <NavButton active={view==='activities'} icon={<Calendar size={15}/>} theme="rose" onClick={()=>setView('activities')}>กิจกรรม</NavButton>
+              <NavButton active={view === 'qr' || view === 'event'} icon={<QrCode size={15}/>} theme="rose" onClick={()=>setView('qr')}>QR</NavButton>
+              <NavButton active={view === 'codes'} icon={<Ticket size={15}/>} theme="amber" onClick={()=>setView('codes')}>Passcode</NavButton>
+              <NavButton active={view === 'studentStats'} icon={<Gauge size={15} />} theme="emerald" onClick={() => setView('studentStats')}>
+                บัญชี
               </NavButton>
-            )}
-          </>
-        )}
-      </nav>
+            </>
+          )}
+          {user.role !== 'STUDENT' && (
+            <NavButton active={view === 'scanner'} icon={<ScanLine size={15} />} theme="amber" onClick={() => setView('scanner')}>
+              {user.role === 'CLUB' ? 'งานที่รับผิดชอบ' : 'เครื่องสแกน QR'}
+            </NavButton>
+          )}
+          {user.role === 'ADMIN' && (
+            <NavButton active={view === 'admin'} icon={<Settings2 size={15} />} theme="slate" onClick={() => setView('admin')}>
+              จัดการระบบ
+            </NavButton>
+          )}
+        </nav>
+      )}
 
       {/* Right controls: Cloud status + User Profile Pill + Logout */}
-      <div className="app-controls flex shrink-0 items-center gap-2 sm:gap-3">
+      <div className="app-controls flex shrink-0 items-center gap-2 lg:gap-3">
         <NetworkStatus />
         <FieldTools/>
 
         {user ? (
           <>
             {/* User Pill */}
-            <div className="flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/90 py-1 pl-1 pr-3 shadow-sm">
+            <div className="hidden items-center gap-2 rounded-full border border-slate-200/90 bg-white/90 py-1 pl-1 pr-3 shadow-sm md:flex">
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#941108] to-[#5a0601] text-sm font-extrabold text-amber-200 shadow-inner">
                 {initials(user.full_name)}
               </span>
-              <div className="hidden text-left sm:block">
-                <b className="block max-w-[130px] truncate text-sm font-bold leading-4 text-slate-900">{user.full_name}</b>
-                <div className="flex items-center gap-1">
-                  <span className="font-mono text-sm font-semibold text-slate-500">{user.student_id}</span>
-                </div>
+              <div className="max-w-[130px] text-left">
+                <b title={user.full_name} className="block truncate text-sm font-bold leading-5 text-slate-900">{user.full_name}</b>
+                <span title={user.student_id} className="block truncate font-mono text-sm font-semibold text-slate-500">{user.student_id}</span>
               </div>
             </div>
 
@@ -907,7 +900,7 @@ function EventPass() {
               onClick={() => void withLoading('กำลังออกจากระบบ…', logout)}
               title="ออกจากระบบ"
               aria-label="ออกจากระบบ"
-              className="hidden sm:flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white px-3 py-2 text-sm font-bold text-slate-600 shadow-sm transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
+              className="hidden lg:flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white px-3 py-2 text-sm font-bold text-slate-600 shadow-sm transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
             >
               <LogOut size={14} />
               <span>ออกจากระบบ</span>
@@ -927,14 +920,14 @@ function EventPass() {
     {/* Mobile Navigation Drawer */}
     {user && mobileNav && (
       <BottomMenu close={()=>setMobileNav(false)}>
-        <div className="flex items-center justify-between border-b border-slate-200/60 pb-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#7c0a02] font-bold text-white shadow-sm">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200/60 pb-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#7c0a02] font-bold text-white shadow-sm">
               {initials(user.full_name)}
             </span>
-            <div>
-              <b className="block text-xs font-bold text-slate-900">{user.full_name}</b>
-              <div className="mt-0.5 flex items-center gap-1.5">
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <b className="block text-sm font-bold text-slate-900">{user.full_name}</b>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                 <RoleBadge role={user.role} size="sm" />
                 <span className="font-mono text-sm text-slate-500">{user.student_id}</span>
               </div>
@@ -1074,8 +1067,9 @@ function NavButton({
     <button
       type="button"
       onClick={onClick}
+      aria-current={active ? 'page' : undefined}
       className={cx(
-        'group relative flex items-center gap-2 rounded-full px-4 py-2 text-[12px] font-bold transition-all duration-200',
+        'group relative flex items-center gap-2 rounded-full px-4 py-2 text-[12px] font-bold transition-colors duration-200',
         styles
       )}
     >
@@ -1898,8 +1892,8 @@ function UserProfileSummary({ user }: { user: User }) {
     <div className="pointer-events-none absolute right-0 top-0 h-28 w-28 translate-x-8 -translate-y-8 rounded-full bg-amber-400/10 blur-xl" />
     <div className="flex flex-wrap items-center justify-between gap-4">
       {/* User Identity */}
-      <div className="flex min-w-0 sm:min-w-[240px] items-center gap-3.5">
-        <div className="relative">
+      <div className="flex min-w-0 items-center gap-3.5">
+        <div className="relative shrink-0">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#7c0a02] to-[#b91c1c] text-base font-extrabold text-amber-200 shadow-md">
             {initials(user.full_name)}
           </span>
@@ -1907,12 +1901,12 @@ function UserProfileSummary({ user }: { user: User }) {
             <span className="h-1.5 w-1.5 rounded-full bg-white" />
           </span>
         </div>
-        <div>
-          <div className="flex items-center gap-2">
+        <div className="min-w-0 [overflow-wrap:anywhere]">
+          <div className="flex flex-wrap items-center gap-2">
             <b className="text-sm font-extrabold text-slate-900">{user.full_name}</b>
             <RoleBadge role={user.role} size="sm" />
           </div>
-          <div className="mt-1 flex items-center gap-2 text-sm text-slate-500">
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
             <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono font-bold text-slate-700">
               {user.student_id}
             </span>

@@ -7,8 +7,6 @@
 * { box-sizing:border-box; }
 svg.lucide { flex:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; filter:none; box-shadow:none; vertical-align:middle; }
 svg.lucide[width="11"],svg.lucide[width="12"],svg.lucide[width="13"] { width:14px; height:14px; }
-svg.lucide[width="14"],svg.lucide[width="15"],svg.lucide[width="16"],svg.lucide[width="17"],svg.lucide[width="18"],svg.lucide[width="19"] { width:18px; height:18px; }
-svg.lucide[width="20"],svg.lucide[width="21"],svg.lucide[width="22"],svg.lucide[width="23"],svg.lucide[width="24"] { width:22px; height:22px; }
 html,body { min-height:100%; }
 body { margin:0; color:#1e293b; background:#eef1f6; font-family:'DM Sans','Noto Sans Thai',sans-serif; }
 button,input,select { font:inherit; }
@@ -57,8 +55,20 @@ input:focus,select:focus { border-color:#bda150!important; box-shadow:0 0 0 3px 
 .staff-workspace select, .admin-workspace select { max-width:100%; min-width:0; }
 .staff-workspace, .admin-workspace { overflow-wrap:anywhere; }
 .app-header { gap:12px; }
-.app-brand { flex-shrink:1; }
-.app-brand img { flex-shrink:0; }
+/* The available branding space depends on the user's navigation and account controls. */
+.app-brand { flex:0 1 24rem; container:brand / inline-size; }
+@container brand (min-width:19rem) {
+  .app-brand-role { display:flex; }
+}
+@container brand (min-width:23rem) {
+  .app-brand small { display:block; }
+}
+@media (min-width:1280px) {
+  .has-student-nav .app-header { padding-inline:16px; }
+  .has-student-nav .app-header nav { gap:4px; }
+  .has-student-nav .app-header nav button { padding-inline:10px; gap:6px; }
+  .has-student-nav .app-controls { gap:8px; }
+}
 .mobile-menu { position:fixed; top:90px; right:12px; left:12px; z-index:60; max-height:calc(100dvh - 190px); overflow-y:auto; overscroll-behavior:contain; background:rgba(255,255,255,.98); }
 .student-mobile-nav { position:fixed; z-index:55; bottom:0; left:0; right:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; border-top:1px solid #e2e8f0; background:rgba(255,255,255,.97); backdrop-filter:blur(18px); padding:8px 10px max(8px,env(safe-area-inset-bottom)); box-shadow:0 -4px 24px #26334a0a; }
 .student-mobile-nav button { display:flex; min-height:52px; align-items:center; justify-content:center; flex-direction:column; gap:5px; border-radius:12px; font-size:12px; font-weight:600; color:#64748b; }
@@ -125,7 +135,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline:3px solid
   .app-brand img { width:36px; height:36px; }
   .app-brand b { font-size:13px; white-space:nowrap; }
   .app-controls { gap:4px; }
-  .app-controls > div { display:none; }
   .admin-workspace .flex > select { flex:1 1 100%; width:100%; }
   .admin-workspace nav button { font-size:12px; gap:6px; }
   .admin-workspace .bento { border-radius:20px; }

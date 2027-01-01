@@ -1,15 +1,20 @@
 'use client';
 import MatchSeats from './match-seats';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CalendarDays,
+  ChevronLeft,
   ChevronRight,
   CheckSquare,
   CircleHelp,
   Flag,
   ImagePlus,
   MapPin,
+  Maximize2,
   Medal,
+  Minimize2,
+  Minus,
   Network,
   Pencil,
   Plus,
@@ -21,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { arrangeBracket } from '@/lib/competition-bracket';
 import './competition-schedule.css';
 
 type EventInfo = {
@@ -140,29 +146,44 @@ function Window({
   busy?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     const node = ref.current!;
     node.showModal();
     return () => node.close();
   }, []);
-  return (
+  // The admin page has its own compact dialog and form styles. Mount outside it.
+  return createPortal(
     <dialog
-      className={'cs-box ' + (wide ? 'cs-wide' : '')}
+      className={'cs-box' + (wide ? ' cs-wide' : '') + (expanded ? ' cs-expanded' : '')}
       ref={ref}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();
+        e.stopPropagation();
         if (!busy) close();
       }}
     >
       <div className="cs-title">
         <strong>{title}</strong>
+        {wide && (
+          <button
+            className="cs-expand"
+            type="button"
+            onClick={() => setExpanded(!expanded)}
+            aria-label={expanded ? 'คืนขนาดหน้าต่าง' : 'ขยายเต็มจอ'}
+            title={expanded ? 'คืนขนาดหน้าต่าง' : 'ขยายเต็มจอ'}
+          >
+            {expanded ? <Minimize2 /> : <Maximize2 />}
+          </button>
+        )}
         <button type="button" onClick={close} aria-label="ปิด" disabled={busy}>
           <X size={20} />
         </button>
       </div>
       {children}
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }
 export default function CompetitionSchedule({ token, role, scope }: { token: string; role: string; scope?:string }) {
@@ -295,7 +316,9 @@ function Board({
       setSelecting(false);
       setIds([]);
       if (!keepDetails || !d.games.some((g) => g.id === matchId && !g.removed)) setPanel(null);
-      setDay((v) => (d.days.includes(v) ? v : d.days.find((s) => s >= today()) || d.days.at(-1) || ''));
+      const scheduled = d.days.filter((s) => d.games.some((g) => !g.removed && g.day === s));
+      const days = scheduled.length ? scheduled : d.days;
+      setDay((v) => (d.days.includes(v) ? v : days.find((s) => s >= today()) || days.at(-1) || ''));
     } catch (e) {
       if (seq.current === marker) {
         setError(errText(e));
@@ -316,15 +339,22 @@ function Board({
     [],
   );
   useEffect(() => {
-    const row = rail.current,
-      btn = row?.querySelector<HTMLElement>('[aria-pressed=true]');
-    if (row && btn)
-      row.scrollLeft +=
-        btn.getBoundingClientRect().left -
-        row.getBoundingClientRect().left -
-        row.clientWidth / 2 +
-        btn.clientWidth / 2;
-  }, [day, mode]);
+    const row = rail.current;
+    if (!row) return;
+    const align = () => {
+      const buttons = Array.from(row.querySelectorAll('button'));
+      const selected = buttons.findIndex((button) => button.getAttribute('aria-pressed') === 'true');
+      const gap = parseFloat(getComputedStyle(row).columnGap);
+      const slots = Math.max(1, Math.floor((row.clientWidth + gap) / (72 + gap)));
+      row.style.setProperty('--slots', String(slots));
+      const first = buttons[Math.max(0, selected - Math.floor(slots / 2))];
+      if (first) row.scrollLeft = first.offsetLeft - buttons[0].offsetLeft;
+    };
+    align();
+    const observer = new ResizeObserver(align);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [day, mode, data?.days]);
   useEffect(() => {
     if (!message) return;
     const t = setTimeout(() => setMessage(''), 4200);
@@ -374,16 +404,19 @@ function Board({
     deleted = data.games.filter((g) => g.removed);
   const pool = bin ? deleted : live,
     sports = unique(pool.map((g) => g.sport));
-  const activeSport = sports.includes(sport) ? sport : mode === 'tree' ? sports[0] || '' : '';
+  const activeSport = sports.includes(sport)
+    ? sport
+    : mode === 'tree'
+      ? live.find((g) => g.status !== 'cancel' && [g.a, g.b].some(linked))?.sport || sports[0] || ''
+      : '';
   const venues = unique(live.map((g) => g.venue));
-  const list = pool
-    .filter(
-      (g) =>
-        bin ||
-        ((mode === 'tree' || (g.day === day && (!venues.includes(venue) || g.venue === venue))) &&
-          (!activeSport || g.sport === activeSport)),
-    )
-    .sort(order);
+  const activeVenue = venues.includes(venue) ? venue : '';
+  const filtered = pool.filter(
+    (g) =>
+      bin ||
+      ((!activeSport || g.sport === activeSport) && (mode === 'tree' || !activeVenue || g.venue === activeVenue)),
+  );
+  const list = filtered.filter((g) => mode !== 'daily' || g.day === day).sort(order);
   const chosen = pool.filter((g) => ids.includes(g.id)).sort(order);
   const impacted = live.filter(
     (g) => !ids.includes(g.id) && [g.a, g.b].some((v) => linked(v) && ids.includes(+v.slice(1))),
@@ -401,8 +434,10 @@ function Board({
     setMode(m);
     setSelecting(false);
     setIds([]);
-    setSport('');
-    setVenue('');
+    if (m === 'bin') {
+      setSport('');
+      setVenue('');
+    }
     setError('');
   };
   const toggle = (id: number) => setIds((s) => (s.includes(id) ? s.filter((i) => i !== id) : [...s, id]));
@@ -412,34 +447,39 @@ function Board({
     setMatchId(id);
   };
   const all = list.length > 0 && list.every((g) => ids.includes(g.id));
-  function tile(g: Match) {
+  function tile(g: Match, node = false) {
+    const classes = 'cs-card' + (node ? ' cs-node' : '') + (node && g.round === 'final' ? ' cs-final' : '');
     const item = (
       <>
         <div className="cs-row">
-          <b>{g.sport}</b>
-          <small>
-            {rank(g)} · {code(g.id)}
-          </small>
+          <b>{node ? code(g.id) : g.sport}</b>
+          {node && g.round === 'final' && <Trophy size={16} />}
+          <small>{node ? rank(g) : rank(g) + ' · ' + code(g.id)}</small>
           <span className={'cs-status ' + g.status}>{labels[g.status]}</span>
         </div>
-        <div className="cs-game">
-          <div>
-            <strong>{g.start}</strong>
-            <small>{mode === 'daily' ? 'ถึง ' + g.end : date(g.day, 'short')}</small>
-          </div>
+        {node ? (
           <Teams game={g} data={data!} />
-        </div>
+        ) : (
+          <div className="cs-game">
+            <div>
+              <strong>{g.start}</strong>
+              <small>{mode === 'daily' ? 'ถึง ' + g.end : date(g.day, 'short')}</small>
+            </div>
+            <Teams game={g} data={data!} />
+          </div>
+        )}
         <div className="cs-place">
+          {node && <strong>{date(g.day, 'short')} · {g.start}</strong>}
           <MapPin size={15} />
-          {g.venue}
-          {!selecting && (
+          <span title={g.venue}>{g.venue}</span>
+          {!selecting && !node && (
             <small>{g.points ? 'ผลราย' + formats[g.format] : manager ? 'จัดการ' : 'รายละเอียด'} ›</small>
           )}
         </div>
       </>
     );
     return selecting ? (
-      <label key={g.id} className="cs-card cs-check">
+      <label key={g.id} className={classes + ' cs-check'}>
         <input
           type="checkbox"
           checked={ids.includes(g.id)}
@@ -449,56 +489,63 @@ function Board({
         <div>{item}</div>
       </label>
     ) : (
-      <button className="cs-card" key={g.id} onClick={() => show('details', g.id)}>
+      <button className={classes} key={g.id} onClick={() => show('details', g.id)}>
         {item}
       </button>
     );
   }
-  const groups = unique(list.map(rank)).sort(
-    (a, b) => Object.values(rounds).indexOf(a) - Object.values(rounds).indexOf(b),
+  const counts = new Map<string, number>();
+  for (const g of filtered) counts.set(g.day, (counts.get(g.day) || 0) + 1);
+  const selectButton = manager && !selecting && (
+    <button onClick={() => setSelecting(true)} disabled={busy}>
+      <CheckSquare />
+      เลือก
+    </button>
   );
   return (
     <>
-      <div className="cs-hero">
-        <small>ตารางการแข่งขัน</small>
-        <h2>{event.title}</h2>
-        <span>
-          {data.days.length
-            ? date(data.days[0], 'short') + ' – ' + date(data.days.at(-1)!)
-            : 'ยังไม่กำหนดวันแข่งขัน'}
-        </span>
-      </div>
-      {manager && !selecting && (
-        <div className="cs-manage">
-          <div className="cs-row">
-            <b>แสดงเมนูตารางแข่ง</b>
-            <button
-              role="switch"
-              aria-label="แสดงเมนูตารางแข่ง"
-              aria-checked={data.enabled}
-              disabled={busy || (!event.eventPublished && !data.enabled)}
-              onClick={() => show('publish')}
-            >
-              {data.enabled ? 'เปิด' : 'ปิด'}
-            </button>
-          </div>
-          {!event.eventPublished && <small>ต้องเผยแพร่กิจกรรมก่อนเปิดตาราง</small>}
-          <div className="cs-actions">
-            <button className="cs-main" disabled={busy || !data.days.length} onClick={() => show('edit')}>
-              <Plus />
-              เพิ่มคู่แข่ง
-            </button>
-            <button onClick={() => show('logos')}>
-              <ImagePlus />
-              โลโก้คณะ
-            </button>
-            <button onClick={() => changeMode(bin ? 'daily' : 'bin')}>
-              <RotateCcw />
-              {bin ? 'กลับตาราง' : 'รายการที่ลบ (' + deleted.length + ')'}
-            </button>
-          </div>
+      <div className="cs-overview">
+        <div className="cs-hero">
+          <small>ตารางการแข่งขัน</small>
+          <h2>{event.title}</h2>
+          <span>
+            {data.days.length
+              ? date(data.days[0], 'short') + ' – ' + date(data.days.at(-1)!)
+              : 'ยังไม่กำหนดวันแข่งขัน'}
+          </span>
         </div>
-      )}
+        {manager && !selecting && (
+          <div className="cs-manage">
+            <div className="cs-row">
+              <b>แสดงเมนูตารางแข่ง</b>
+              <button
+                role="switch"
+                aria-label="แสดงเมนูตารางแข่ง"
+                aria-checked={data.enabled}
+                disabled={busy || (!event.eventPublished && !data.enabled)}
+                onClick={() => show('publish')}
+              >
+                {data.enabled ? 'เปิด' : 'ปิด'}
+              </button>
+            </div>
+            {!event.eventPublished && <small>ต้องเผยแพร่กิจกรรมก่อนเปิดตาราง</small>}
+            <div className="cs-actions">
+              <button className="cs-main" disabled={busy || !data.days.length} onClick={() => show('edit')}>
+                <Plus />
+                เพิ่มคู่แข่ง
+              </button>
+              <button onClick={() => show('logos')}>
+                <ImagePlus />
+                โลโก้คณะ
+              </button>
+              <button onClick={() => changeMode(bin ? 'daily' : 'bin')}>
+                <RotateCcw />
+                {bin ? 'กลับตาราง' : 'รายการที่ลบ (' + deleted.length + ')'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
       {message && (
         <div className="cs-ok" role="status">
           {message}
@@ -506,28 +553,80 @@ function Board({
       )}
       {!panel && warning}
       {!bin && (
-        <div className="cs-tabs">
-          <button aria-pressed={mode === 'daily'} disabled={selecting} onClick={() => changeMode('daily')}>
-            <CalendarDays />
-            รายวัน
-          </button>
-          <button disabled={selecting} aria-pressed={mode === 'tree'} onClick={() => changeMode('tree')}>
-            <Network />
-            สายแข่งขัน
-          </button>
-        </div>
-      )}
-      {mode === 'daily' && (
-        <div className="cs-dates" ref={rail}>
-          {data.days.map((d) => (
-            <button key={d} aria-label={date(d)} aria-pressed={day === d} onClick={() => setDay(d)}>
-              <small>{today() === d ? 'วันนี้' : date(d, 'weekday')}</small>
-              {date(d, 'short')}
+        <div className="cs-controls">
+          <div className="cs-tabs">
+            <button aria-pressed={mode === 'daily'} disabled={selecting} onClick={() => changeMode('daily')}>
+              <CalendarDays />
+              รายวัน
             </button>
-          ))}
+            <button disabled={selecting} aria-pressed={mode === 'tree'} onClick={() => changeMode('tree')}>
+              <Network />
+              สายแข่งขัน
+            </button>
+          </div>
+          {sports.length > 0 && (
+            <div className="cs-filter">
+              <select aria-label="กีฬา" value={activeSport} onChange={(e) => setSport(e.target.value)}>
+                {mode === 'daily' && <option value="">ทุกกีฬา</option>}
+                {sports.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+              {mode === 'tree' && (
+                <>
+                  <span className="cs-count">ทุกวัน · {list.length} คู่</span>
+                  {selectButton}
+                </>
+              )}
+              {mode === 'daily' && (
+                <select
+                  aria-label="สนาม"
+                  value={activeVenue}
+                  onChange={(e) => setVenue(e.target.value)}
+                >
+                  <option value="">ทุกสนาม</option>
+                  {venues.map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
         </div>
       )}
-      {manager && pool.length > 0 && (
+      {mode === 'daily' && data.days.length > 0 && (
+        <div className="cs-calendar">
+          <button
+            aria-label="วันก่อนหน้า"
+            disabled={data.days.indexOf(day) <= 0}
+            onClick={() => setDay(data.days[data.days.indexOf(day) - 1])}
+          >
+            <ChevronLeft />
+          </button>
+          <div className="cs-dates" ref={rail}>
+            {data.days.map((d) => (
+              <button
+                key={d}
+                aria-label={date(d) + ' · ' + (counts.get(d) || 0) + ' คู่'}
+                aria-pressed={day === d}
+                onClick={() => setDay(d)}
+              >
+                <small>{today() === d ? 'วันนี้' : date(d, 'weekday')}</small>
+                {date(d, 'short')}
+                <small>{counts.has(d) ? counts.get(d) + ' คู่' : '–'}</small>
+              </button>
+            ))}
+          </div>
+          <button
+            aria-label="วันถัดไป"
+            disabled={day === data.days.at(-1)}
+            onClick={() => setDay(data.days[data.days.indexOf(day) + 1])}
+          >
+            <ChevronRight />
+          </button>
+        </div>
+      )}
+      {pool.length > 0 && (mode !== 'tree' || selecting) && (
         <div className="cs-tools">
           {selecting ? (
             <>
@@ -564,35 +663,10 @@ function Board({
           ) : (
             <>
               <b>
-                {bin ? 'รายการที่ลบ' : mode === 'daily' && day ? date(day) : 'สายแข่งขัน'} · {list.length} คู่
+                {bin ? 'รายการที่ลบ' : day ? date(day) : 'ตารางแข่ง'} · {list.length} คู่
               </b>
-              <button onClick={() => setSelecting(true)} disabled={busy}>
-                <CheckSquare />
-                เลือก
-              </button>
+              {selectButton}
             </>
-          )}
-        </div>
-      )}
-      {!bin && (
-        <div className="cs-filter">
-          <select aria-label="กีฬา" value={activeSport} onChange={(e) => setSport(e.target.value)}>
-            {mode === 'daily' && <option value="">ทุกกีฬา</option>}
-            {sports.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-          {mode === 'daily' && (
-            <select
-              aria-label="สนาม"
-              value={venues.includes(venue) ? venue : ''}
-              onChange={(e) => setVenue(e.target.value)}
-            >
-              <option value="">ทุกสนาม</option>
-              {venues.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
           )}
         </div>
       )}
@@ -606,23 +680,16 @@ function Board({
       )}
       {!list.length ? (
         <div className="cs-empty">
-          <CalendarDays />
+          {mode === 'tree' ? <Network /> : <CalendarDays />}
           {bin ? 'ยังไม่มีรายการที่ลบ' : 'ยังไม่มีคู่แข่งขันในรายการนี้'}
+          {mode === 'tree' && manager && (
+            <small>เพิ่มคู่แข่งขัน แล้วเลือก “ผู้ชนะคู่…” ในช่องทีมของรอบถัดไปเพื่อสร้างแผนผัง</small>
+          )}
         </div>
       ) : mode === 'tree' ? (
-        <div className="cs-tree">
-          {groups.map((r) => (
-            <section key={r}>
-              <h3>
-                <Flag size={16} />
-                {r}
-              </h3>
-              {list.filter((g) => rank(g) === r).map(tile)}
-            </section>
-          ))}
-        </div>
+        <Bracket key={activeSport} games={list} manager={manager} tile={tile} />
       ) : (
-        <div className="cs-cards">{list.map(tile)}</div>
+        <div className="cs-cards">{list.map((g) => tile(g))}</div>
       )}
       {panel && (
         <Window
@@ -795,13 +862,13 @@ function Board({
                   game={game}
                   day={day}
                   sport={activeSport}
-                  venue={venue}
+                  venue={mode === 'daily' ? activeVenue : ''}
                   save={async (a, input, n) => {
                     const ok = await save(a, input, n);
                     if (ok) {
-                      setMode('daily');
                       setDay(String(input.day));
-                      setSport('');
+                      if (mode !== 'tree') setMode('daily');
+                      setSport(mode === 'tree' ? String(input.sport).trim() : '');
                       setVenue('');
                     }
                     return ok;
@@ -814,6 +881,137 @@ function Board({
             {warning}
           </div>
         </Window>
+      )}
+    </>
+  );
+}
+
+function Bracket({
+  games,
+  manager,
+  tile,
+}: {
+  games: Match[];
+  manager: boolean;
+  tile: (game: Match, node?: boolean) => ReactNode;
+}) {
+  const { nodes, edges, columns, rows, standalone } = arrangeBracket(games);
+  const groups = unique(standalone.map(rank)).sort(
+    (a, b) => Object.values(rounds).indexOf(a) - Object.values(rounds).indexOf(b),
+  );
+  const viewport = useRef<HTMLDivElement>(null);
+  const [available, setAvailable] = useState({ width: 0, height: 0 });
+  const [zoom, setZoom] = useState<number | 'fit' | null>(null);
+  const connected = nodes.length > 0;
+  useEffect(() => {
+    const el = viewport.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      const width = el.clientWidth;
+      const height = parseFloat(getComputedStyle(el).maxHeight);
+      setAvailable((prev) => prev.width === width && prev.height === height ? prev : { width, height });
+    });
+    observer.observe(el);
+    const dialog = el.closest('dialog');
+    if (dialog) observer.observe(dialog);
+    return () => observer.disconnect();
+  }, [connected]);
+
+  const cardWidth = 304, cardHeight = 166, columnGap = 68, rowGap = 22, inset = 14;
+  const x = (column: number) => inset + column * (cardWidth + columnGap);
+  const y = (row: number) => inset + row * (cardHeight + rowGap);
+  const width = x(columns) - columnGap + inset;
+  const height = y(rows) - rowGap + inset;
+  const widthScale = available.width && connected ? available.width / width : 1;
+  const heightScale = available.height && connected ? available.height / height : 1;
+  // Keep text readable on narrow screens. Users can still request an overview.
+  const oneCard = available.width / (cardWidth + 2 * inset);
+  const scale = zoom === 'fit'
+    ? Math.min(1.45, widthScale, heightScale)
+    : zoom ?? Math.min(1, widthScale >= 0.8 ? widthScale : oneCard);
+  useEffect(() => {
+    if (zoom === 'fit') viewport.current?.scrollIntoView({ block: 'nearest' });
+  }, [zoom, scale]);
+  const scroll = (dir: number) => viewport.current?.scrollBy({
+    left: dir * (cardWidth + columnGap) * scale,
+    behavior: 'smooth',
+  });
+  return (
+    <>
+      {connected && (
+        <section className="cs-bracket" aria-label="แผนผังการแข่งขัน">
+          <div className="cs-legend">
+            <h3><Network size={18} /> แผนผังการแข่งขัน</h3>
+            <div className="cs-lines">
+              <span>ผ่านเข้ารอบ</span>
+              <span>รอผล</span>
+            </div>
+            <div className="cs-zoom">
+              {available.width > 0 && width * scale > available.width + 1 && (
+                <>
+                  <button aria-label="เลื่อนแผนผังไปซ้าย" onClick={() => scroll(-1)}><ChevronLeft /></button>
+                  <button aria-label="เลื่อนแผนผังไปขวา" onClick={() => scroll(1)}><ChevronRight /></button>
+                </>
+              )}
+              <button aria-label="ย่อแผนผัง" disabled={scale <= 0.4} onClick={() => setZoom(Math.max(0.4, scale - 0.15))}>
+                <Minus />
+              </button>
+              <button aria-label="ขนาดจริง" title="ขนาดจริง" onClick={() => setZoom(1)}>
+                {Math.round(scale * 100)}%
+              </button>
+              <button aria-label="ขยายแผนผัง" disabled={scale >= 1.45} onClick={() => setZoom(Math.min(1.45, scale + 0.15))}>
+                <Plus />
+              </button>
+              <button onClick={() => setZoom('fit')}>พอดีจอ</button>
+            </div>
+          </div>
+          <div className="cs-viewport" ref={viewport} tabIndex={0} role="region" aria-label="สายแข่งขัน เลื่อนดูแต่ละรอบ">
+            <div className="cs-frame" style={{ width: width * scale, height: height * scale }}>
+              <div className="cs-draw" style={{ width, height, transform: 'scale(' + scale + ')' }}>
+                <svg width={width} height={height} aria-hidden="true">
+                  {edges.map(({ from, to, slot }) => {
+                    const start = x(from.column) + cardWidth;
+                    const end = x(to.column);
+                    const a = y(from.row) + cardHeight / 2;
+                    const b = y(to.row) + cardHeight / 2 + (slot ? 21 : -21);
+                    const mid = end - columnGap / 2;
+                    return (
+                      <g key={from.game.id} className={from.game.winner ? 'cs-advanced' : 'cs-waiting'}>
+                        <path d={`M ${start} ${a} H ${mid - 16} C ${mid + 16} ${a} ${mid - 16} ${b} ${mid + 16} ${b} H ${end}`} />
+                        <circle cx={end - 3} cy={b} r="4" />
+                      </g>
+                    );
+                  })}
+                </svg>
+                {nodes.map(({ game, column, row }) => (
+                  <div
+                    key={game.id}
+                    className="cs-position"
+                    style={{ left: x(column), top: y(row), width: cardWidth, height: cardHeight }}
+                  >
+                    {tile(game, true)}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+      {standalone.length > 0 && (
+        <>
+          <div className="cs-unlinked">
+            <h3>{connected ? 'คู่แข่งขันอื่น ๆ' : 'คู่แข่งขันแยกตามรอบ'}</h3>
+            {manager && <small>เชื่อมสายโดยเลือก “ผู้ชนะคู่…” ในช่องทีมของคู่รอบถัดไป</small>}
+          </div>
+          <div className="cs-tree">
+            {groups.map((r) => (
+              <section key={r}>
+                <h3><Flag size={16} />{r}</h3>
+                {standalone.filter((g) => rank(g) === r).map((g) => tile(g))}
+              </section>
+            ))}
+          </div>
+        </>
       )}
     </>
   );
@@ -834,9 +1032,9 @@ function Teams({ game: g, data }: { game: Match; data: Data }) {
         const name = g.removed && g.played ? g.played[i] : slotName(data, v);
         const src = linked(v) ? data.games.find((p) => p.id === +v.slice(1) && !p.removed) : null;
         return (
-          <div key={i}>
+          <div key={i} className={name && g.winner === name ? 'cs-winner' : !name ? 'cs-pending' : undefined}>
             <Badge name={name} data={data} />
-            <span>
+            <span title={name}>
               {name || (!src ? 'รอจัดทีม' : 'รอผู้ชนะคู่ ' + code(src.id))}
               {(i ? g.byeb : g.byea) && <small>ผ่านรอบแรก</small>}
               {name && src && <small>ชนะคู่ {code(src.id)}</small>}
@@ -1000,7 +1198,7 @@ function Editor({
     );
   }
   return (
-    <form onSubmit={submit} className="cs-form">
+    <form onSubmit={submit} className="cs-form cs-editor">
       <label>
         วันแข่งขัน
         <select name="day" required defaultValue={g?.day || day}>

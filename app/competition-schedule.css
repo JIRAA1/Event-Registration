@@ -48,7 +48,7 @@ body:has(.cs-wide[open]) {
   overflow: hidden;
 }
 dialog.cs-box {
-  width: min(470px, calc(100% - 22px));
+  width: min(590px, calc(100% - 22px));
   max-height: 92dvh;
   max-width: none;
   overflow: auto;
@@ -62,9 +62,20 @@ dialog.cs-box {
   overscroll-behavior: contain;
 }
 dialog.cs-wide {
-  width: min(1100px, calc(100% - 34px));
-  height: 92dvh;
+  width: min(1680px, calc(100% - 40px));
+  height: calc(100dvh - 32px);
+  max-height: 100dvh;
   background: var(--sub);
+  font-size: 15px;
+}
+dialog.cs-expanded {
+  width: 100%;
+  height: 100dvh;
+  border-radius: 0;
+  border: 0;
+}
+dialog.cs-box:has(.cs-editor) {
+  width: min(820px, calc(100% - 22px));
 }
 .cs-box :is(button, select, input),
 button.cs-entry,
@@ -173,13 +184,22 @@ button.cs-config {
   padding: 10px 18px;
   justify-content: space-between;
   z-index: 4;
-  font-size: 17px;
+  font-size: 18px;
 }
-.cs-title button {
+.cs-title strong {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.cs-box .cs-title button {
+  flex: none;
   min-width: 38px;
   min-height: 38px;
-  border-radius: 50%;
+  border-radius: 11px;
   padding: 6px;
+}
+.cs-box :is(.cs-title, .cs-zoom, .cs-calendar) > button:enabled:hover {
+  background: var(--soft);
+  color: var(--red);
 }
 .cs-box .cs-body,
 .cs-box fieldset,
@@ -197,15 +217,51 @@ button.cs-config {
 .cs-box .cs-body {
   padding: 18px;
 }
+.cs-overview,
+.cs-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 12px;
+}
+.cs-overview > * {
+  flex: 1 1 430px;
+  min-width: 0;
+}
+.cs-controls {
+  align-items: center;
+  justify-content: space-between;
+}
+.cs-controls .cs-tabs {
+  flex: 1 1 300px;
+  max-width: 420px;
+}
+.cs-controls .cs-filter {
+  flex: 1 1 300px;
+  justify-content: end;
+  max-width: 520px;
+}
+.cs-filter .cs-count {
+  color: var(--quiet);
+  font-size: 13px;
+  white-space: nowrap;
+  margin-inline: 4px;
+}
+.cs-filter button {
+  flex: none;
+}
 .cs-box .cs-hero {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   background: #68152d url("/event-track.svg") right 42% / auto 180% no-repeat;
   background-image:
-    linear-gradient(100deg, #570d25 0%, #75152f 43%, transparent 83%),
+    linear-gradient(100deg, #570d25 0%, #75152f 45%, transparent 88%),
     url("/event-track.svg");
   background-size:
     100% 100%,
     auto 180%;
-  padding: 23px 27px;
+  padding: 14px 22px;
   border-radius: 18px;
   color: white;
 }
@@ -213,7 +269,7 @@ button.cs-config {
   max-width: 72%;
   font-size: 24px;
   line-height: 1.35;
-  margin: 5px 0;
+  margin: 2px 0;
   color: white;
   font-weight: 750;
 }
@@ -237,9 +293,19 @@ button.cs-config {
 .cs-tools {
   justify-content: space-between;
 }
+.cs-box .cs-manage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  flex: 0.8 1 470px;
+}
 .cs-box .cs-manage .cs-actions {
-  margin-top: 10px;
+  margin-top: 12px;
   flex-wrap: wrap;
+}
+.cs-box .cs-manage .cs-actions button {
+  flex: 1 0 auto;
+  white-space: nowrap;
 }
 .cs-box button[role="switch"] {
   min-height: 34px;
@@ -284,23 +350,38 @@ button.cs-config {
   color: var(--quiet);
 }
 .cs-box .cs-tabs button[aria-pressed="true"] {
-  background: var(--soft);
-  color: var(--red);
+  background: #851b34;
+  color: white;
+}
+.cs-calendar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 7px;
+  align-items: center;
+}
+.cs-box .cs-calendar > button {
+  padding: 6px;
+  min-width: 36px;
 }
 .cs-dates {
   display: flex;
   gap: 6px;
-  overflow: auto;
-  scrollbar-width: thin;
-  padding: 1px 0 5px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  padding-block: 4px;
+  margin: -4px 0;
+  scroll-snap-type: x mandatory;
 }
 .cs-box .cs-dates button {
   display: grid;
   gap: 0;
-  min-width: 75px;
-  flex: 1;
-  padding: 6px;
-  font-size: 14px;
+  min-width: 72px;
+  flex: 1 0 calc((100% + 6px) / var(--slots, 1) - 6px);
+  scroll-snap-align: start;
+  outline-offset: -3px;
+  padding: 6px 4px;
+  font-size: 15px;
   border-radius: 13px;
 }
 .cs-box .cs-dates button[aria-pressed="true"] {
@@ -318,7 +399,7 @@ button.cs-config {
   position: sticky;
   top: 59px;
   background: var(--bg);
-  padding: 8px 11px;
+  padding: 6px 12px;
   border-radius: 14px;
   border: 1px solid var(--line);
   flex-wrap: wrap;
@@ -326,6 +407,13 @@ button.cs-config {
 }
 .cs-box .cs-tools b {
   font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.cs-box .cs-tools:has(> b:only-child) {
+  padding: 0;
+  background: var(--sub);
+  position: static;
+  border: 0;
 }
 .cs-box .cs-selected {
   font-weight: bold;
@@ -334,12 +422,12 @@ button.cs-config {
 .cs-cards,
 .cs-tree {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(345px, 100%), 1fr));
   gap: 13px;
-  align-items: start;
 }
 .cs-tree {
-  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+  align-items: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
 }
 .cs-box .cs-tree section {
   display: grid;
@@ -368,7 +456,7 @@ button.cs-config {
   border-color: var(--red);
   box-shadow: 0 3px 12px #4214260b;
 }
-.cs-box .cs-check {
+.cs-box label.cs-check {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr);
   gap: 10px;
@@ -378,6 +466,16 @@ button.cs-config {
 }
 .cs-box .cs-check input {
   margin-top: 2px;
+}
+.cs-cards button.cs-card,
+.cs-cards .cs-check > div {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+.cs-cards .cs-game {
+  flex: 1;
 }
 .cs-box .cs-row b {
   font-size: 15px;
@@ -471,6 +569,10 @@ button.cs-config {
   border-top: 1px solid var(--line);
   padding-top: 10px;
 }
+.cs-box .cs-place span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .cs-place small {
   margin-left: auto;
   white-space: nowrap;
@@ -503,6 +605,21 @@ button.cs-config {
 .cs-box .cs-form input,
 .cs-box .cs-form select {
   font-size: 15px;
+}
+@media (min-width: 740px) {
+  .cs-box .cs-form.cs-editor {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 20px;
+    align-items: start;
+  }
+  .cs-editor > div:has(select[name="status"]) {
+    grid-row: 3;
+    grid-column: 2;
+  }
+  .cs-editor > button,
+  .cs-editor > label:has([name="note"]) {
+    grid-column: 1/-1;
+  }
 }
 .cs-actions button {
   flex: 1;
@@ -581,6 +698,164 @@ button.cs-config {
 .cs-chosen .cs-teams {
   margin-top: 8px;
 }
+.cs-bracket {
+  --waiting: #8191a6;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.cs-legend,
+.cs-lines,
+.cs-lines span,
+.cs-zoom {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cs-legend {
+  padding: 10px 14px;
+  gap: 10px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.cs-lines {
+  color: var(--quiet);
+  font-size: 13px;
+  gap: 16px;
+}
+.cs-lines span::before {
+  content: "";
+  width: 24px;
+  border-top: 3px solid var(--green);
+}
+.cs-lines span:last-child::before {
+  border-top: 3px dashed var(--waiting);
+}
+.cs-zoom {
+  gap: 4px;
+  margin-left: auto;
+}
+.cs-box .cs-zoom button {
+  font-size: 13px;
+  padding: 5px 9px;
+  min-height: 36px;
+  font-variant-numeric: tabular-nums;
+}
+.cs-viewport {
+  overflow: auto;
+  max-height: max(180px, 100dvh - 220px);
+  overscroll-behavior-inline: contain;
+  background-color: color-mix(in srgb, var(--sub) 65%, var(--bg));
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.cs-frame {
+  margin: 0 auto;
+  overflow: clip;
+}
+.cs-draw {
+  position: relative;
+  transform-origin: top left;
+}
+.cs-draw > svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5px;
+  stroke-linecap: round;
+}
+.cs-draw > svg circle {
+  fill: currentColor;
+}
+.cs-advanced {
+  color: var(--green);
+}
+.cs-waiting {
+  color: var(--waiting);
+  stroke-dasharray: 5 6;
+}
+.cs-position {
+  position: absolute;
+}
+.cs-box .cs-card.cs-node {
+  height: 100%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  box-shadow: 0 3px 8px #1628420a;
+  font-size: 14px;
+}
+.cs-box .cs-card.cs-final {
+  border-color: #c49647;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #dfb04d 23%, transparent);
+}
+.cs-box .cs-node:is(:hover, :has(input:checked)) {
+  border-color: var(--red);
+  box-shadow: 0 0 0 3px var(--soft);
+}
+.cs-box .cs-node .cs-row {
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+.cs-node .cs-row b {
+  color: var(--red);
+}
+.cs-box .cs-final .cs-row :is(small, svg) {
+  color: var(--warn);
+  font-weight: bold;
+}
+.cs-box .cs-node :is(.cs-row small, .cs-place span, .cs-teams > div > span:nth-child(2)) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-box .cs-node .cs-status {
+  flex: none;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+.cs-box .cs-node .cs-teams {
+  gap: 2px;
+  margin-block: 6px;
+}
+.cs-box .cs-node .cs-teams > div {
+  height: 39px;
+  padding-inline: 4px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.cs-teams .cs-winner {
+  color: var(--green);
+}
+.cs-node .cs-winner {
+  background: var(--mint);
+}
+.cs-box .cs-pending,
+.cs-box .cs-pending .cs-badge,
+.cs-box .cs-pending svg {
+  color: var(--quiet);
+}
+.cs-box .cs-pending .cs-badge {
+  background: var(--sub);
+}
+.cs-box .aru-seats form label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.cs-box .cs-node .cs-place {
+  padding-top: 7px;
+  font-size: 12px;
+  gap: 5px;
+}
+.cs-node .cs-place strong {
+  white-space: nowrap;
+  margin-right: 4px;
+  color: var(--ink);
+}
+.cs-unlinked small {
+  margin-top: 5px;
+}
 @media (max-width: 760px) {
   dialog.cs-wide {
     width: 100%;
@@ -626,6 +901,30 @@ button.cs-config {
   .cs-box .cs-title {
     padding: 10px 13px;
   }
+  .cs-box .cs-expand {
+    display: none;
+  }
+  .cs-overview,
+  .cs-controls {
+    gap: 10px;
+  }
+  .cs-controls :is(.cs-filter, .cs-tabs) {
+    max-width: none;
+  }
+  .cs-calendar {
+    gap: 3px;
+  }
+  .cs-legend {
+    padding: 10px;
+    gap: 6px 12px;
+  }
+  .cs-legend .cs-zoom {
+    margin: 4px auto 0;
+    justify-content: center;
+  }
+  .cs-box .cs-zoom button {
+    padding-inline: 7px;
+  }
   .cs-box button,
   .cs-box .cs-filter select {
     padding: 8px;
@@ -635,9 +934,9 @@ button.cs-config {
     padding: 12px;
   }
   .cs-box .cs-manage .cs-actions button {
-    flex: 1 1 auto;
     gap: 4px;
-    font-size: 12px;
+    padding: 7px;
+    font-size: 13px;
   }
   .cs-box .cs-game {
     grid-template-columns: 65px minmax(0, 1fr);
@@ -681,5 +980,14 @@ button.cs-config {
   }
   .cs-box .cs-filter select {
     width: 0;
+  }
+}
+@media (max-width: 415px) {
+  .cs-box .cs-manage .cs-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cs-manage .cs-main {
+    grid-column: 1/-1;
   }
 }
